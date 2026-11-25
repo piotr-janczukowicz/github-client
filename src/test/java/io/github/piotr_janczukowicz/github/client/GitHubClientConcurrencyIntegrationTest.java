@@ -13,7 +13,6 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 
 import io.github.piotr_janczukowicz.github.client.exception.GitHubNotFoundException;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
-import io.github.piotr_janczukowicz.http.client.HttpClientConfiguration;
 import io.github.piotr_janczukowicz.http.transport.HttpTransport;
 import io.github.piotr_janczukowicz.http.transport.HttpTransports;
 import io.github.piotr_janczukowicz.http.transport.RetryConfiguration;
@@ -105,10 +104,10 @@ class GitHubClientConcurrencyIntegrationTest {
                 .clockSkewMargin(Duration.ZERO)
                 .minRateLimitWait(Duration.ZERO)
                 .build();
-        final HttpClientConfiguration config = TestClients.configuration(HTTP.baseUri());
+        final GitHubClientConfiguration config = TestClients.configuration(HTTP.baseUri());
 
         final List<String> failures;
-        try (final HttpTransport transport = HttpTransports.okHttp();
+        try (final HttpTransport transport = HttpTransports.create();
                 final RetryingHttpTransport retrying = new RetryingHttpTransport(transport, retry);
                 final GitHubClient client = TestGitHubClients.raw(retrying, config, TestClients.auth())) {
             failures = runConcurrently(THREADS, thread -> () -> {

@@ -22,7 +22,6 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** GitHub's rate-limit wire format: header names, number parsing, and the primary/secondary classification. */
 final class GitHubRateLimitClassifiers {
 
     private static final Logger LOG = LoggerFactory.getLogger(GitHubRateLimitClassifiers.class);

@@ -32,20 +32,16 @@ import java.util.concurrent.ConcurrentMap;
  */
 public abstract class GitHubResourceApi extends HttpResourceApi {
 
-    /** Argument name for pagination tokens. */
     protected static final String PARAM_REQUEST = "request";
 
-    /** Argument name for request bodies. */
     protected static final String PARAM_PAYLOAD = "payload";
 
-    /** Argument name for list filters. */
     protected static final String PARAM_FILTER = "filter";
 
     private static final String PARAM_PATH = "path";
 
     private static final ConcurrentMap<JsonType<?>, GitHubListSpec<?>> PAGE_LIST_SPECS = new ConcurrentHashMap<>();
 
-    /** Executes the calls of this resource. */
     protected final GitHubCaller caller;
 
     /**
@@ -108,6 +104,32 @@ public abstract class GitHubResourceApi extends HttpResourceApi {
             final Object... values)
             throws IOException {
         return list(requireNonNull(path, PARAM_PATH), query, request, pageListSpec(type), values);
+    }
+
+    /**
+     * First page of a list endpoint described by {@code spec}; the same call as {@link #list} under the name the other
+     * {@code pageList} form has.
+     *
+     * @param path API path template
+     * @param query endpoint-specific filters
+     * @param request pagination token
+     * @param spec decode, kinds, and {@code per_page} bind
+     * @param values placeholder values in order
+     * @param <T> item type
+     * @return first HTTP page
+     * @throws IOException if the transport fails
+     * @throws NullPointerException if {@code path}, {@code request}, or {@code spec} is {@code null} or a value is
+     *     {@code null}
+     * @throws IllegalArgumentException if expansion fails or {@code request} is not an allowed kind
+     */
+    protected final <T> GitHubPage<T> pageList(
+            final PathTemplate path,
+            final Map<String, String> query,
+            final GitHubPageRequest request,
+            final GitHubListSpec<T> spec,
+            final Object... values)
+            throws IOException {
+        return list(path, query, request, spec, values);
     }
 
     /**
@@ -207,15 +229,41 @@ public abstract class GitHubResourceApi extends HttpResourceApi {
      * @throws IOException if the transport fails
      * @throws NullPointerException if {@code call} or {@code mediaType} is {@code null}
      */
-    protected final Optional<String> fetchTextOrEmpty(final HttpCall call, final String mediaType) throws IOException {
-        final HttpCall accepting =
-                requireNonNull(call, "call").withHeader(ACCEPT, requireNonNull(mediaType, "mediaType"));
-        final HttpResponse response = caller.send(accepting, Set.of(HttpStatus.NOT_FOUND.code()));
+    protected final Optional<String> findText(final HttpCall call, final String mediaType) throws IOException {
+        return findText(requireNonNull(call, "call").withHeader(ACCEPT, requireNonNull(mediaType, "mediaType")));
+    }
+
+    /**
+     * Sends {@code call}, which names its own {@code Accept}, and returns the body as text, decoded as
+     * {@link #findText(HttpCall, String)} does.
+     *
+     * @param call GET call to send
+     * @return body text, {@code ""} when a successful response has no body, or an empty {@link Optional} on HTTP 404
+     * @throws IOException if the transport fails
+     * @throws NullPointerException if {@code call} is {@code null}
+     */
+    protected final Optional<String> findText(final HttpCall call) throws IOException {
+        final HttpResponse response = caller.send(requireNonNull(call, "call"), Set.of(HttpStatus.NOT_FOUND.code()));
         if (response.hasStatus(HttpStatus.NOT_FOUND)) {
             return Optional.empty();
         }
         final Charset charset = response.charset();
         return Optional.of(response.body().mapBytes(bytes -> new String(bytes, charset), () -> ""));
+    }
+
+    /**
+     * Sends {@code call} and returns the body of the answer as text, decoded with the charset of its content type
+     * (UTF-8 when it names none). A successful answer without a body is an empty string.
+     *
+     * @param call the call to send
+     * @return the text of the body
+     * @throws NullPointerException if {@code call} is {@code null}
+     * @throws IOException if the request fails
+     */
+    protected final String fetchText(final HttpCall call) throws IOException {
+        final HttpResponse response = caller.send(requireNonNull(call, "call"));
+        final Charset charset = response.charset();
+        return response.body().mapBytes(bytes -> new String(bytes, charset), () -> "");
     }
 
     @SuppressWarnings("unchecked")

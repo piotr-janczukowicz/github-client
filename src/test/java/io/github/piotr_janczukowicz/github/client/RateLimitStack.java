@@ -1,7 +1,7 @@
 package io.github.piotr_janczukowicz.github.client;
 
+import io.github.piotr_janczukowicz.github.client.internal.ClientStacks;
 import io.github.piotr_janczukowicz.github.client.internal.DefaultGitHubClient;
-import io.github.piotr_janczukowicz.github.client.ratelimit.GitHubRateLimitDetector;
 import io.github.piotr_janczukowicz.github.client.ratelimit.GitHubRateLimitListener;
 import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProvider;
 import io.github.piotr_janczukowicz.http.transport.HttpTransport;
@@ -58,17 +58,20 @@ final class RateLimitStack implements AutoCloseable {
                 .apply(RetryConfiguration.builder()
                         .rateLimitJitter(Duration.ZERO)
                         .rateLimitEventListener(events::add))
-                .build()
-                .withRateLimitDetector(GitHubRateLimitDetector.INSTANCE);
+                .build();
         final TestRetryingTransports.Pause waits =
                 pause == null ? TestRetryingTransports.recordingAndAdvancing(sleeps, clock) : pause;
         this.transport = random == null
-                ? TestRetryingTransports.create(delegate, retry, waits, clock)
-                : TestRetryingTransports.create(delegate, retry, waits, clock, random);
-        final DefaultGitHubClient.Builder builder = DefaultGitHubClient.builder(
-                        transport, TestClients.configuration(TestClients.GITHUB_BASE), credential)
-                .userAgent(TestClients.USER_AGENT);
-        this.client = (listener == null ? builder : builder.rateLimitListener(listener)).build();
+                ? ClientStacks.retrying(delegate, retry, waits::sleep, clock)
+                : ClientStacks.retrying(delegate, retry, waits::sleep, clock, random);
+        this.client = DefaultGitHubClient.builder(
+                        transport,
+                        TestClients.configurationBuilder(TestClients.GITHUB_BASE)
+                                .rateLimitListener(listener)
+                                .build(),
+                        credential)
+                .userAgent(TestClients.USER_AGENT)
+                .build();
     }
 
     static RateLimitStack listening(final HttpTransport delegate, final GitHubRateLimitListener listener) {

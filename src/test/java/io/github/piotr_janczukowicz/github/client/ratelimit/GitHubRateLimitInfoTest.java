@@ -599,24 +599,24 @@ class GitHubRateLimitInfoTest {
     }
 
     @Test
-    void waitFrom_shouldBeNonNegative_whenRetryAtHasPassed() {
+    void untilRetry_shouldBeNonNegative_whenRetryAtHasPassed() {
         final Instant now = Instant.parse("2026-01-01T00:00:00Z");
         final GitHubRateLimitInfo info = GitHubRateLimitInfo.from(
                         response(429, null, RETRY_AFTER, "45"), Clock.fixed(now, ZoneOffset.UTC))
                 .orElseThrow();
 
         assertSoftly(softly -> {
-            softly.assertThat(info.waitFrom(now)).isEqualTo(Duration.ofSeconds(45));
-            softly.assertThat(info.waitFrom(now.plusSeconds(100))).isEqualTo(Duration.ZERO);
+            softly.assertThat(info.untilRetry(now)).isEqualTo(Duration.ofSeconds(45));
+            softly.assertThat(info.untilRetry(now.plusSeconds(100))).isEqualTo(Duration.ZERO);
         });
     }
 
     @Test
-    void waitFrom_shouldThrow_whenNowIsNull() {
+    void untilRetry_shouldThrow_whenNowIsNull() {
         final GitHubRateLimitInfo info =
                 GitHubRateLimitInfo.from(response(429, null), FIXED_CLOCK).orElseThrow();
 
-        final Throwable thrown = catchThrowable(() -> info.waitFrom(null));
+        final Throwable thrown = catchThrowable(() -> info.untilRetry(null));
 
         assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("now");
     }

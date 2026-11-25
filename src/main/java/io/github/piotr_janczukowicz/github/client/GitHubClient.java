@@ -7,6 +7,7 @@ import io.github.piotr_janczukowicz.http.client.HttpClientExecutor;
 import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProvider;
 import io.github.piotr_janczukowicz.pagination.PaginationConfiguration;
 import java.io.IOException;
+import java.net.URI;
 import java.util.Map;
 import java.util.Optional;
 
@@ -54,17 +55,15 @@ import java.util.Optional;
  * program that creates many clients without closing them can run out of file descriptors.
  *
  * <p>A 401 asks the {@link AuthenticationProvider} to drop what it cached
- * ({@link AuthenticationProvider#isRenewableAfterRejection(io.github.piotr_janczukowicz.http.client.authentication.Authentication)});
- * if it does, the call is sent once more with the token it then returns. A base URI that uses plain {@code http} on a
- * host other than loopback is refused when the client is created unless {@link GitHubClientConfiguration} allows it
- * with {@code allowInsecureHttp(true)}.
+ * ({@link AuthenticationProvider#canRenew(io.github.piotr_janczukowicz.http.client.authentication.Authentication)}); if
+ * it does, the call is sent once more with the token it then returns. A base URI that uses plain {@code http} on a host
+ * other than loopback is refused when the client is created unless {@link GitHubClientConfiguration} allows it with
+ * {@code allowInsecureHttp(true)}.
  */
 public sealed interface GitHubClient extends HttpClientExecutor, AutoCloseable permits DefaultGitHubClient {
 
-    /** Value of {@code X-GitHub-Api-Version} on every request. */
     String API_VERSION = "2026-03-10";
 
-    /** {@code Accept} sent unless the configuration's default headers set one ({@code application/vnd.github+json}). */
     String DEFAULT_ACCEPT = "application/vnd.github+json";
 
     /**
@@ -114,6 +113,15 @@ public sealed interface GitHubClient extends HttpClientExecutor, AutoCloseable p
      * @return the release, or empty if the client is not a {@link GitHubFlavor#GHES} client
      */
     Optional<GhesVersion> ghesVersion();
+
+    /**
+     * The base that uploads are sent to: the one set with {@link GitHubClientConfiguration.Builder#uploadsUri(URI)}, or
+     * else the one the base URI implies ({@code https://uploads.github.com/},
+     * {@code https://uploads.SUBDOMAIN.ghe.com/}, {@code https://HOST/api/uploads/}).
+     *
+     * @return the uploads base URI, or empty if none is set and the base URI implies none
+     */
+    Optional<URI> uploadsUri();
 
     /**
      * The view of this client that talks to the GitHub Enterprise Server management console,

@@ -5,19 +5,19 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import static org.mockito.Mockito.mock;
 
+import io.github.piotr_janczukowicz.github.client.internal.GitHubTargetChecks;
 import io.github.piotr_janczukowicz.github.client.ratelimit.GitHubRateLimitListener;
+import io.github.piotr_janczukowicz.http.HttpHeaders;
 import io.github.piotr_janczukowicz.http.client.HttpCallObserver;
-import io.github.piotr_janczukowicz.http.client.HttpClientConfiguration;
+import io.github.piotr_janczukowicz.http.transport.ConditionalCacheConfiguration;
 import io.github.piotr_janczukowicz.http.transport.HttpTransportConfiguration;
 import io.github.piotr_janczukowicz.http.transport.RetryConfiguration;
 import io.github.piotr_janczukowicz.pagination.PaginationConfiguration;
-import io.github.piotr_janczukowicz.test.TestClients;
 import io.github.piotr_janczukowicz.test.TestHosts;
 import io.github.piotr_janczukowicz.testsupport.UnitTest;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
-import java.util.Optional;
 import nl.altindag.log.LogCaptor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -37,8 +37,7 @@ class GitHubClientConfigurationTest {
             softly.assertThat(configuration.transport().maxSlotWait())
                     .isEqualTo(HttpTransportConfiguration.DEFAULT_MAX_SLOT_WAIT);
             softly.assertThat(configuration.mutationInterval()).isEqualTo(Duration.ofSeconds(1));
-            softly.assertThat(configuration.configuration().baseUri())
-                    .isEqualTo(GitHubClientConfiguration.DEFAULT_BASE_URI);
+            softly.assertThat(configuration.baseUri()).isEqualTo(GitHubClientConfiguration.DEFAULT_BASE_URI);
             softly.assertThat(configuration.rateLimitListener()).isNull();
             softly.assertThat(configuration.callObserver()).isNull();
             softly.assertThat(configuration.allowInsecureHttp()).isFalse();
@@ -98,19 +97,6 @@ class GitHubClientConfigurationTest {
     }
 
     @Test
-    void retry_shouldRejectDetector_whenCustomDetectorSet() {
-        final GitHubClientConfiguration.Builder builder = GitHubClientConfiguration.builder();
-        final RetryConfiguration retry =
-                RetryConfiguration.defaults().withRateLimitDetector((response, clock) -> Optional.empty());
-
-        final Throwable thrown = catchThrowable(() -> builder.retry(retry));
-
-        assertThat(thrown)
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("GitHub clients always use the GitHub rate-limit detector");
-    }
-
-    @Test
     void retry_shouldAcceptDefaults_whenDefaultRetryGiven() {
         final RetryConfiguration retry = RetryConfiguration.defaults();
 
@@ -140,26 +126,13 @@ class GitHubClientConfigurationTest {
         });
     }
 
-    @Test
-    void build_shouldRejectConcurrency_whenAboveOneHundred() {
-        final GitHubClientConfiguration.Builder builder = GitHubClientConfiguration.builder()
-                .transport(HttpTransportConfiguration.builder()
-                        .maxConcurrentRequests(101)
-                        .build());
+    @ParameterizedTest
+    @ValueSource(ints = {0, 101, Integer.MAX_VALUE})
+    void transport_shouldRefuseConcurrency_whenOutsideOneToOneHundred(final int maxConcurrentRequests) {
+        final HttpTransportConfiguration.Builder transport =
+                HttpTransportConfiguration.builder().maxConcurrentRequests(maxConcurrentRequests);
 
-        final Throwable thrown = catchThrowable(builder::build);
-
-        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("maxConcurrentRequests");
-    }
-
-    @Test
-    void build_shouldRejectConcurrency_whenUnlimited() {
-        final GitHubClientConfiguration.Builder builder = GitHubClientConfiguration.builder()
-                .transport(HttpTransportConfiguration.builder()
-                        .maxConcurrentRequests(HttpTransportConfiguration.UNLIMITED_REQUESTS)
-                        .build());
-
-        final Throwable thrown = catchThrowable(builder::build);
+        final Throwable thrown = catchThrowable(transport::build);
 
         assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("maxConcurrentRequests");
     }
@@ -271,7 +244,7 @@ class GitHubClientConfigurationTest {
             })
     void build_shouldThrow_whenGhesBaseUriPathIsNotApiV3(final String baseUri) {
         final GitHubClientConfiguration.Builder builder = GitHubClientConfiguration.builder()
-                .configuration(HttpClientConfiguration.of(URI.create(baseUri)))
+                .baseUri(URI.create(baseUri))
                 .flavor(GitHubFlavor.GHES)
                 .ghesVersion(new GhesVersion(3, 22));
 
@@ -283,7 +256,7 @@ class GitHubClientConfigurationTest {
     @Test
     void build_shouldAcceptGhesBaseUriWithoutTrailingSlash_whenPathEndsInApiV3() {
         final GitHubClientConfiguration.Builder builder = GitHubClientConfiguration.builder()
-                .configuration(HttpClientConfiguration.of(URI.create("https://ghe.example/api/v3")))
+                .baseUri(URI.create("https://ghe.example/api/v3"))
                 .flavor(GitHubFlavor.GHES)
                 .ghesVersion(new GhesVersion(3, 21));
 
@@ -297,12 +270,11 @@ class GitHubClientConfigurationTest {
             value = GitHubFlavor.class,
             names = {"CLOUD", "GHEC"})
     void build_shouldWarnAndSucceed_whenFlavorIsNotGhesButBaseUriIsAGhesApi(final GitHubFlavor flavor) {
-        final GitHubClientConfiguration.Builder builder = GitHubClientConfiguration.builder()
-                .configuration(HttpClientConfiguration.of(TestHosts.GHES))
-                .flavor(flavor);
+        final GitHubClientConfiguration.Builder builder =
+                GitHubClientConfiguration.builder().baseUri(TestHosts.GHES).flavor(flavor);
 
         final GitHubClientConfiguration configuration;
-        try (final LogCaptor logs = LogCaptor.forClass(GitHubClientConfiguration.class)) {
+        try (final LogCaptor logs = LogCaptor.forClass(GitHubTargetChecks.class)) {
             configuration = builder.build();
 
             assertThat(logs.getWarnLogs()).singleElement().asString().contains(flavor.toString());
@@ -313,11 +285,10 @@ class GitHubClientConfigurationTest {
 
     @Test
     void build_shouldNotWarn_whenFlavorMatchesTheHost() {
-        final GitHubClientConfiguration.Builder builder = GitHubClientConfiguration.builder()
-                .configuration(HttpClientConfiguration.of(TestHosts.GITHUB))
-                .flavor(GitHubFlavor.CLOUD);
+        final GitHubClientConfiguration.Builder builder =
+                GitHubClientConfiguration.builder().baseUri(TestHosts.GITHUB).flavor(GitHubFlavor.CLOUD);
 
-        try (final LogCaptor logs = LogCaptor.forClass(GitHubClientConfiguration.class)) {
+        try (final LogCaptor logs = LogCaptor.forClass(GitHubTargetChecks.class)) {
             builder.build();
 
             assertThat(logs.getWarnLogs()).isEmpty();
@@ -326,56 +297,16 @@ class GitHubClientConfigurationTest {
 
     private static GitHubClientConfiguration.Builder ghesBuilder(final GhesVersion version) {
         return GitHubClientConfiguration.builder()
-                .configuration(HttpClientConfiguration.of(TestHosts.GHES))
+                .baseUri(TestHosts.GHES)
                 .flavor(GitHubFlavor.GHES)
                 .ghesVersion(version);
     }
 
     @Test
-    void defaults_shouldUseConditionalCacheLimits_whenCalled() {
+    void defaults_shouldUseDefaultConditionalCacheLimits_whenCalled() {
         final GitHubClientConfiguration configuration = GitHubClientConfiguration.defaults();
 
-        assertSoftly(softly -> {
-            softly.assertThat(configuration.conditionalCacheMaxEntries()).isEqualTo(64);
-            softly.assertThat(configuration.conditionalCacheMaxBodyBytes()).isEqualTo(1024 * 1024);
-            softly.assertThat(configuration.conditionalCacheMaxBytes()).isEqualTo(4L * 1024 * 1024);
-        });
-    }
-
-    @Test
-    void build_shouldRejectConditionalCacheEntries_whenZero() {
-        final GitHubClientConfiguration.Builder builder =
-                GitHubClientConfiguration.builder().conditionalCacheMaxEntries(0);
-
-        final Throwable thrown = catchThrowable(builder::build);
-
-        assertThat(thrown)
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("conditionalCacheMaxEntries");
-    }
-
-    @Test
-    void build_shouldRejectConditionalCacheBodyBytes_whenZero() {
-        final GitHubClientConfiguration.Builder builder =
-                GitHubClientConfiguration.builder().conditionalCacheMaxBodyBytes(0);
-
-        final Throwable thrown = catchThrowable(builder::build);
-
-        assertThat(thrown)
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("conditionalCacheMaxBodyBytes");
-    }
-
-    @Test
-    void build_shouldRejectConditionalCacheBytes_whenZero() {
-        final GitHubClientConfiguration.Builder builder =
-                GitHubClientConfiguration.builder().conditionalCacheMaxBytes(0L);
-
-        final Throwable thrown = catchThrowable(builder::build);
-
-        assertThat(thrown)
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("conditionalCacheMaxBytes");
+        assertThat(configuration.conditionalCache()).isEqualTo(ConditionalCacheConfiguration.defaults());
     }
 
     @Test
@@ -431,7 +362,7 @@ class GitHubClientConfigurationTest {
 
     @Test
     void builder_shouldKeepEverySetting_whenAllSet() {
-        final HttpClientConfiguration configuration = TestClients.configuration(TestHosts.GHES);
+        final HttpHeaders headers = HttpHeaders.of("X-Team", "platform");
         final HttpTransportConfiguration transport = HttpTransportConfiguration.builder()
                 .maxResponseBytes(1024)
                 .maxConcurrentRequests(4)
@@ -439,16 +370,17 @@ class GitHubClientConfigurationTest {
                 .build();
         final RetryConfiguration retry =
                 RetryConfiguration.builder().maxRateLimitAttempts(3).build();
+        final ConditionalCacheConfiguration cache =
+                ConditionalCacheConfiguration.builder().maxEntries(8).build();
         final GitHubRateLimitListener listener = mock(GitHubRateLimitListener.class);
         final HttpCallObserver observer = mock(HttpCallObserver.class);
         final GitHubClientConfiguration.Builder builder = GitHubClientConfiguration.builder()
-                .configuration(configuration)
+                .baseUri(TestHosts.GHES)
+                .defaultHeaders(headers)
                 .transport(transport)
                 .retry(retry)
                 .mutationInterval(Duration.ofSeconds(2))
-                .conditionalCacheMaxEntries(8)
-                .conditionalCacheMaxBodyBytes(2048)
-                .conditionalCacheMaxBytes(4096L)
+                .conditionalCache(cache)
                 .rateLimitListener(listener)
                 .callObserver(observer)
                 .allowInsecureHttp(true);
@@ -456,13 +388,12 @@ class GitHubClientConfigurationTest {
         final GitHubClientConfiguration settings = builder.build();
 
         assertSoftly(softly -> {
-            softly.assertThat(settings.configuration()).isSameAs(configuration);
+            softly.assertThat(settings.baseUri()).isEqualTo(TestHosts.GHES);
+            softly.assertThat(settings.defaultHeaders()).isSameAs(headers);
             softly.assertThat(settings.transport()).isSameAs(transport);
             softly.assertThat(settings.retry()).isSameAs(retry);
             softly.assertThat(settings.mutationInterval()).isEqualTo(Duration.ofSeconds(2));
-            softly.assertThat(settings.conditionalCacheMaxEntries()).isEqualTo(8);
-            softly.assertThat(settings.conditionalCacheMaxBodyBytes()).isEqualTo(2048);
-            softly.assertThat(settings.conditionalCacheMaxBytes()).isEqualTo(4096L);
+            softly.assertThat(settings.conditionalCache()).isSameAs(cache);
             softly.assertThat(settings.rateLimitListener()).isSameAs(listener);
             softly.assertThat(settings.callObserver()).isSameAs(observer);
             softly.assertThat(settings.allowInsecureHttp()).isTrue();
@@ -474,9 +405,13 @@ class GitHubClientConfigurationTest {
         final GitHubClientConfiguration.Builder builder = GitHubClientConfiguration.builder();
 
         assertSoftly(softly -> {
-            softly.assertThat(catchThrowable(() -> builder.configuration(null)))
+            softly.assertThat(catchThrowable(() -> builder.baseUri(null))).isInstanceOf(NullPointerException.class);
+            softly.assertThat(catchThrowable(() -> builder.defaultHeaders(null)))
                     .isInstanceOf(NullPointerException.class);
             softly.assertThat(catchThrowable(() -> builder.transport(null))).isInstanceOf(NullPointerException.class);
+            softly.assertThat(catchThrowable(() -> builder.pagination(null))).isInstanceOf(NullPointerException.class);
+            softly.assertThat(catchThrowable(() -> builder.conditionalCache(null)))
+                    .isInstanceOf(NullPointerException.class);
             softly.assertThat(catchThrowable(() -> builder.retry(null))).isInstanceOf(NullPointerException.class);
             softly.assertThat(catchThrowable(() -> builder.mutationInterval(null)))
                     .isInstanceOf(NullPointerException.class);

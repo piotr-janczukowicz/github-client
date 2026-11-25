@@ -113,11 +113,11 @@ class GitHubAppAuthenticationProviderTest {
     }
 
     @Test
-    void isRenewableAfterRejection_shouldReturnFalse_whenCalled() {
+    void canRenew_shouldReturnFalse_whenCalled() {
         final GitHubAppAuthenticationProvider auth = new DefaultGitHubAppAuthenticationProvider(
                 APP_ID, AppKeys.pair().getPrivate(), Clock.fixed(NOW, ZoneOffset.UTC));
 
-        final boolean renewable = auth.isRenewableAfterRejection(Authentication.ofBearer("header.payload.signature"));
+        final boolean renewable = auth.canRenew(Authentication.ofBearer("header.payload.signature"));
 
         assertThat(renewable).isFalse();
     }

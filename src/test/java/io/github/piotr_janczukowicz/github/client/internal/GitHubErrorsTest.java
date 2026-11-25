@@ -254,8 +254,7 @@ class GitHubErrorsTest {
 
         final GitHubApiException error = exception(500, HttpHeaders.empty(), body);
 
-        assertThat(error.rawBody())
-                .hasValueSatisfying(raw -> assertThat(raw).hasSize(HttpErrorBodies.MAX_RAW_BODY_CHARS));
+        assertThat(error.body()).hasValueSatisfying(raw -> assertThat(raw).hasSize(HttpErrorBodies.MAX_RAW_BODY_CHARS));
     }
 
     @Test

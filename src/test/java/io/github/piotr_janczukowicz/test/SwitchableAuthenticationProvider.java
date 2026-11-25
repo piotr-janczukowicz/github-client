@@ -23,7 +23,7 @@ public final class SwitchableAuthenticationProvider implements AuthenticationPro
     }
 
     @Override
-    public boolean isRenewableAfterRejection(final Authentication rejected) {
-        return current.get().isRenewableAfterRejection(rejected);
+    public boolean canRenew(final Authentication rejected) {
+        return current.get().canRenew(rejected);
     }
 }

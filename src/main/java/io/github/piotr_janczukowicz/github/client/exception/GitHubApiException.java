@@ -22,7 +22,7 @@ import org.jspecify.annotations.Nullable;
  * use this type directly. Wire failures stay as {@link java.io.IOException}.
  *
  * <p>The message is cut to 1024 characters (like {@link HttpException}) because it may come from a response body;
- * {@link #rawBody()} keeps up to {@value HttpErrorBodies#MAX_RAW_BODY_CHARS} characters of it, which is far more than
+ * {@link #body()} keeps up to {@value HttpErrorBodies#MAX_RAW_BODY_CHARS} characters of it, which is far more than
  * GitHub's error bodies need.
  */
 public sealed class GitHubApiException extends HttpException

@@ -415,7 +415,7 @@ class GitHubInstallationAuthenticationProviderRefreshTest {
     }
 
     @Test
-    void isRenewableAfterRejection_shouldRenewAtMostOnce_whenEveryCallGets401() {
+    void canRenew_shouldRenewAtMostOnce_whenEveryCallGets401() {
         final MutableClock clock = new MutableClock(NOW);
         final AtomicInteger fetches = new AtomicInteger();
         final ScriptedTransport transport = ScriptedTransport.responding(request -> request.method() == HttpMethod.POST
@@ -438,7 +438,7 @@ class GitHubInstallationAuthenticationProviderRefreshTest {
     }
 
     @Test
-    void isRenewableAfterRejection_shouldRenewAgain_whenTheRejectedTokenIsOlderThanTheInterval() throws Exception {
+    void canRenew_shouldRenewAgain_whenTheRejectedTokenIsOlderThanTheInterval() throws Exception {
         final MutableClock clock = new MutableClock(NOW);
         final AtomicInteger fetches = new AtomicInteger();
         final ScriptedTransport transport = ScriptedTransport.responding(request -> request.method() == HttpMethod.POST
@@ -460,7 +460,7 @@ class GitHubInstallationAuthenticationProviderRefreshTest {
     }
 
     @Test
-    void isRenewableAfterRejection_shouldRenewOnce_whenSixteenThreadsGet401ForTheSameOldToken() throws Exception {
+    void canRenew_shouldRenewOnce_whenSixteenThreadsGet401ForTheSameOldToken() throws Exception {
         final MutableClock clock = new MutableClock(NOW);
         final AtomicInteger fetches = new AtomicInteger();
         final ScriptedTransport transport = ScriptedTransport.responding(request -> request.method() == HttpMethod.POST
@@ -496,7 +496,7 @@ class GitHubInstallationAuthenticationProviderRefreshTest {
     }
 
     @Test
-    void isRenewableAfterRejection_shouldKeepTheCachedToken_whenTheRejectedOneIsNotTheCachedToken() {
+    void canRenew_shouldKeepTheCachedToken_whenTheRejectedOneIsNotTheCachedToken() {
         final MutableClock clock = new MutableClock(NOW);
         final AtomicInteger fetches = new AtomicInteger();
         final ScriptedTransport transport = ScriptedTransport.responding(request ->
@@ -504,10 +504,10 @@ class GitHubInstallationAuthenticationProviderRefreshTest {
 
         try (GitHubInstallationAuthenticationProvider auth =
                 auth(clock, transport.transport()).build()) {
-            final boolean beforeAnyFetch = auth.isRenewableAfterRejection(Authentication.ofBearer("ghs_never_issued"));
+            final boolean beforeAnyFetch = auth.canRenew(Authentication.ofBearer("ghs_never_issued"));
             final String cached = auth.authentication().orElseThrow().value();
             clock.advance(Duration.ofMinutes(1));
-            final boolean other = auth.isRenewableAfterRejection(Authentication.ofBearer("ghs_replaced_earlier"));
+            final boolean other = auth.canRenew(Authentication.ofBearer("ghs_replaced_earlier"));
             final String afterOther = tokenOf(auth);
 
             assertSoftly(softly -> {

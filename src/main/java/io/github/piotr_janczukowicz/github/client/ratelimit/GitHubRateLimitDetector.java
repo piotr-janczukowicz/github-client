@@ -51,9 +51,9 @@ import org.jspecify.annotations.Nullable;
  *
  * <p><strong>Proactive block.</strong> A response that was not rejected can still spend the quota: a 2xx or 3xx (a
  * {@code 304} included) with {@code X-RateLimit-Remaining: 0} and a reset instant in the future. That is reported by
- * {@link #detectExhaustion(HttpResponse, HttpRequest, Clock)} with the reset as its instant and no {@code Retry-After},
- * so that the retry layer holds back the bucket until the reset, as it does after a rejection, and the response itself
- * is returned unchanged.
+ * {@link #detectSpent(HttpResponse, HttpRequest, Clock)} with the reset as its instant and no {@code Retry-After}, so
+ * that the retry layer holds back the bucket until the reset, as it does after a rejection, and the response itself is
+ * returned unchanged.
  */
 public enum GitHubRateLimitDetector implements RateLimitDetector {
     INSTANCE;
@@ -74,7 +74,6 @@ public enum GitHubRateLimitDetector implements RateLimitDetector {
     private static final String SOURCE_IMPORT = "source_import";
     private static final String AUDIT_LOG = "audit_log";
 
-    /** Every name {@link #bucketOf(HttpRequest)} can return; a header naming another resource is not one. */
     static final Set<String> BUCKETS = Set.of(
             CORE,
             SEARCH,
@@ -126,7 +125,7 @@ public enum GitHubRateLimitDetector implements RateLimitDetector {
     }
 
     @Override
-    public Optional<RateLimitSignal> detectExhaustion(
+    public Optional<RateLimitSignal> detectSpent(
             final HttpResponse response, final HttpRequest request, final Clock clock) {
         requireNonNull(request, REQUEST_PARAMETER);
         requireNonNull(clock, "clock");
@@ -232,7 +231,6 @@ public enum GitHubRateLimitDetector implements RateLimitDetector {
         }
     }
 
-    /** How a {@link Family} pattern lines up with the path: every segment, the leading ones, or the trailing ones. */
     private enum Match {
         EXACT,
         PREFIX,

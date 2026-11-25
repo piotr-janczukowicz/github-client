@@ -18,7 +18,6 @@ import org.jspecify.annotations.Nullable;
 public record GitHubDeliveryCursorRequest(
         @Nullable String cursor, @Nullable Integer perPage) implements GitHubPageRequest {
 
-    /** Query parameter name for the delivery cursor. */
     public static final String CURSOR_PARAM = "cursor";
 
     public GitHubDeliveryCursorRequest {
@@ -95,7 +94,7 @@ public record GitHubDeliveryCursorRequest(
      * @param query mutable query map
      */
     @Override
-    public void putQueryParameters(final Map<String, String> query) {
+    public void addQuery(final Map<String, String> query) {
         if (cursor != null) {
             query.put(CURSOR_PARAM, cursor);
         }

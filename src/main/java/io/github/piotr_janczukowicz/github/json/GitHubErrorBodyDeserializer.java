@@ -11,7 +11,6 @@ import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.deser.std.StdDeserializer;
 
-/** Reads a GitHub error object, skipping non-object roots and non-string/object error items. */
 final class GitHubErrorBodyDeserializer extends StdDeserializer<GitHubErrorBody> {
 
     GitHubErrorBodyDeserializer() {
@@ -25,8 +24,8 @@ final class GitHubErrorBodyDeserializer extends StdDeserializer<GitHubErrorBody>
             throw DatabindException.from(parser, "GitHub error body must be a JSON object");
         }
         return new GitHubErrorBody(
-                JsonNodes.textOrNull(tree, "message"),
-                JsonNodes.textOrNull(tree, "documentation_url"),
+                JsonNodes.text(tree, "message"),
+                JsonNodes.text(tree, "documentation_url"),
                 parseErrors(tree.get("errors")));
     }
 
@@ -40,10 +39,10 @@ final class GitHubErrorBodyDeserializer extends StdDeserializer<GitHubErrorBody>
                 items.add(new GitHubErrorBody.Item(null, null, null, item.asString()));
             } else if (item.isObject()) {
                 items.add(new GitHubErrorBody.Item(
-                        JsonNodes.textOrNull(item, "resource"),
-                        JsonNodes.textOrNull(item, "field"),
-                        JsonNodes.textOrNull(item, "code"),
-                        JsonNodes.textOrNull(item, "message")));
+                        JsonNodes.text(item, "resource"),
+                        JsonNodes.text(item, "field"),
+                        JsonNodes.text(item, "code"),
+                        JsonNodes.text(item, "message")));
             }
         }
         return List.copyOf(items);

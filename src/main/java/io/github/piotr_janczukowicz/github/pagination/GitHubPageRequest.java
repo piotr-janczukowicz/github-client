@@ -33,7 +33,7 @@ public sealed interface GitHubPageRequest
      *
      * @param query mutable query map
      */
-    void putQueryParameters(Map<String, String> query);
+    void addQuery(Map<String, String> query);
 
     /**
      * First page; per-page size comes from client configuration at bind.

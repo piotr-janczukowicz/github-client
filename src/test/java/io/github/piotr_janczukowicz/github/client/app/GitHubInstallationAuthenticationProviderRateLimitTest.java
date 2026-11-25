@@ -77,16 +77,16 @@ class GitHubInstallationAuthenticationProviderRateLimitTest {
                         TestInstallationAuths.create(transport, configuration(42));
                 GitHubClient client = TestGitHubClients.defaultStack(transport, auth)) {
             final Throwable limited = catchThrowable(() -> client.execute(HttpCall.get(READ_PATH)));
-            final boolean dropped = auth.isRenewableAfterRejection(Authentication.ofBearer(LIMITED_TOKEN_42));
+            final boolean dropped = auth.canRenew(Authentication.ofBearer(LIMITED_TOKEN_42));
             final Throwable blocked = catchThrowable(() -> client.execute(HttpCall.get(READ_PATH)));
 
             assertSoftly(softly -> {
                 softly.assertThat(limited).isInstanceOf(GitHubRateLimitException.class);
-                softly.assertThat(((GitHubRateLimitException) limited).isClientSideBlock())
+                softly.assertThat(((GitHubRateLimitException) limited).isBlockedLocally())
                         .isFalse();
                 softly.assertThat(dropped).isTrue();
                 softly.assertThat(blocked).isInstanceOf(GitHubRateLimitException.class);
-                softly.assertThat(((GitHubRateLimitException) blocked).isClientSideBlock())
+                softly.assertThat(((GitHubRateLimitException) blocked).isBlockedLocally())
                         .isTrue();
                 softly.assertThat(minted).containsExactly(LIMITED_TOKEN_42, "ghs_42_2");
                 softly.assertThat(reads).containsExactly("Bearer " + LIMITED_TOKEN_42);

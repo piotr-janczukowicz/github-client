@@ -95,56 +95,56 @@ class GitHubPageQueriesTest {
 
     @ParameterizedTest
     @MethodSource("requestsForNullBoundPerPage")
-    void boundPerPage_shouldThrow_whenConfigNull(final GitHubPageRequest request) {
-        final Throwable thrown = catchThrowable(() -> GitHubPageQueries.boundPerPage(request, null));
+    void effectivePerPage_shouldThrow_whenConfigNull(final GitHubPageRequest request) {
+        final Throwable thrown = catchThrowable(() -> GitHubPageQueries.effectivePerPage(request, null));
 
         assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("config");
     }
 
     @Test
-    void boundPerPage_shouldReturnConfigValue_whenGitHubNoneRequest() {
+    void effectivePerPage_shouldReturnConfigValue_whenGitHubNoneRequest() {
         final PaginationConfiguration config = PaginationConfiguration.defaults();
 
-        final int perPage = GitHubPageQueries.boundPerPage(GitHubPageRequest.none(), config);
+        final int perPage = GitHubPageQueries.effectivePerPage(GitHubPageRequest.none(), config);
 
         assertThat(perPage).isEqualTo(config.perPage());
     }
 
     @Test
-    void boundPerPage_shouldReturnConfigValue_whenExplicitPerPageOmitted() {
+    void effectivePerPage_shouldReturnConfigValue_whenExplicitPerPageOmitted() {
         final PaginationConfiguration config =
                 PaginationConfiguration.builder().perPage(40).build();
 
-        final int perPage = GitHubPageQueries.boundPerPage(GitHubPageRequest.bySince(), config);
+        final int perPage = GitHubPageQueries.effectivePerPage(GitHubPageRequest.bySince(), config);
 
         assertThat(perPage).isEqualTo(40);
     }
 
     @Test
-    void boundPerPage_shouldReturnExplicitValue_whenWithinConfig() {
+    void effectivePerPage_shouldReturnExplicitValue_whenWithinConfig() {
         final PaginationConfiguration config = PaginationConfiguration.defaults();
 
-        final int perPage = GitHubPageQueries.boundPerPage(GitHubSinceRequest.first(10), config);
+        final int perPage = GitHubPageQueries.effectivePerPage(GitHubSinceRequest.first(10), config);
 
         assertThat(perPage).isEqualTo(10);
     }
 
     @Test
-    void boundPerPage_shouldThrow_whenExplicitExceedsEndpointMax() {
+    void effectivePerPage_shouldThrow_whenExplicitExceedsEndpointMax() {
         final PaginationConfiguration config = PaginationConfiguration.defaults();
 
         final Throwable thrown =
-                catchThrowable(() -> GitHubPageQueries.boundPerPage(GitHubSinceRequest.first(101), config));
+                catchThrowable(() -> GitHubPageQueries.effectivePerPage(GitHubSinceRequest.first(101), config));
 
         assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("100");
     }
 
     @Test
-    void boundPerPage_shouldThrow_whenExplicitExceedsMaxPerPage() {
+    void effectivePerPage_shouldThrow_whenExplicitExceedsMaxPerPage() {
         final PaginationConfiguration config = PaginationConfiguration.defaults();
 
         final Throwable thrown =
-                catchThrowable(() -> GitHubPageQueries.boundPerPage(GitHubSinceRequest.first(50), config, 30));
+                catchThrowable(() -> GitHubPageQueries.effectivePerPage(GitHubSinceRequest.first(50), config, 30));
 
         assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("30");
     }

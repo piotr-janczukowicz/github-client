@@ -46,7 +46,7 @@ Every `GitHubApiException` carries `statusCode()`, `documentationUrl()`, `reques
 ## What you should handle
 
 - **Not found.** `GitHubNotFoundException` does not prove the resource is missing: GitHub answers 404 for a private resource
-  too. For a lookup of one resource by a key, use `caller.fetchOrEmpty(...)`, which turns a 404 into an empty result;
+  too. For a lookup of one resource by a key, use `caller.find(...)`, which turns a 404 into an empty result;
   other 404s still throw.
 - **Retry yourself only what is safe.** After an `IOException` on a mutation, read the state before repeating the call.
   After `GitHubRateLimitException`, wait until `retryAt()`. After `GitHubValidationException`, fix the payload; repeating
@@ -60,7 +60,7 @@ Every `GitHubApiException` carries `statusCode()`, `documentationUrl()`, `reques
 
 ```java
 try {
-    return caller.fetchOrEmpty(HttpCall.get(client.baseUri().resolve("repos/octocat/Hello-World")), Repo.class); // a 404 is empty
+    return caller.find(HttpCall.get(client.baseUri().resolve("repos/octocat/Hello-World")), Repo.class); // a 404 is empty
 } catch (GitHubRateLimitException e) {
     schedule(e.retryAt().orElse(Instant.now().plusSeconds(60)));
     throw e;

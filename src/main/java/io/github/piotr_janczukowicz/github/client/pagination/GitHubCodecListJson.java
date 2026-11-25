@@ -5,7 +5,6 @@ import io.github.piotr_janczukowicz.http.HttpResponse;
 import io.github.piotr_janczukowicz.json.JsonCodec;
 import io.github.piotr_janczukowicz.json.JsonType;
 
-/** Decodes the list responses of a GitHub client with the default JSON codec. */
 record GitHubCodecListJson() implements GitHubListSpec.ListJson {
 
     private static final JsonCodec CODEC = GitHubJsonCodecs.defaults();

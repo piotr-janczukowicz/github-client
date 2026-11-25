@@ -29,7 +29,7 @@ class GitHubApiExceptionTest {
             softly.assertThat(exception.statusCode()).isEqualTo(500);
             softly.assertThat(exception.getMessage()).isEqualTo("Server Error");
             softly.assertThat(exception.documentationUrl()).contains("https://docs.github.com");
-            softly.assertThat(exception.rawBody()).contains("raw");
+            softly.assertThat(exception.body()).contains("raw");
         });
     }
 
@@ -39,7 +39,7 @@ class GitHubApiExceptionTest {
 
         assertSoftly(softly -> {
             softly.assertThat(exception.documentationUrl()).isEmpty();
-            softly.assertThat(exception.rawBody()).isEmpty();
+            softly.assertThat(exception.body()).isEmpty();
         });
     }
 
@@ -172,7 +172,7 @@ class GitHubApiExceptionTest {
         assertSoftly(softly -> {
             softly.assertThat(exception.getMessage()).hasSize(1024 + "... [truncated]".length());
             softly.assertThat(exception.getMessage()).endsWith("... [truncated]");
-            softly.assertThat(exception.rawBody()).contains(longMessage);
+            softly.assertThat(exception.body()).contains(longMessage);
         });
     }
 

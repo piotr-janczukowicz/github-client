@@ -5,27 +5,26 @@ import static io.github.piotr_janczukowicz.util.ValidationUtils.requireNonNull;
 import io.github.piotr_janczukowicz.github.GitHubHeaders;
 import io.github.piotr_janczukowicz.github.client.GitHubClientConfiguration;
 import io.github.piotr_janczukowicz.github.client.ratelimit.GitHubRateLimitDetector;
-import io.github.piotr_janczukowicz.github.client.ratelimit.GitHubRateLimitListener;
 import io.github.piotr_janczukowicz.http.HttpHeaderNames;
-import io.github.piotr_janczukowicz.http.client.HttpCallObserver;
 import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProvider;
-import io.github.piotr_janczukowicz.http.transport.ConcurrencyLimitingHttpTransport;
-import io.github.piotr_janczukowicz.http.transport.ConditionalCachingHttpTransport;
+import io.github.piotr_janczukowicz.http.client.internal.ClientStack;
+import io.github.piotr_janczukowicz.http.client.internal.RetryingTransports;
 import io.github.piotr_janczukowicz.http.transport.HttpTransport;
 import io.github.piotr_janczukowicz.http.transport.HttpTransportConfiguration;
-import io.github.piotr_janczukowicz.http.transport.MutationPacingHttpTransport;
+import io.github.piotr_janczukowicz.http.transport.RateLimitDetector;
 import io.github.piotr_janczukowicz.http.transport.RetryConfiguration;
 import io.github.piotr_janczukowicz.http.transport.RetryingHttpTransport;
 import io.github.piotr_janczukowicz.http.uri.HttpUris;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.Set;
-import java.util.function.BiFunction;
+import java.util.random.RandomGenerator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * Builds the transport stack and the client on it. Exported only to the modules that build clients over their own
- * transport, such as the tests of the libraries on this one; it is not part of the API.
+ * transport; it is not part of the API.
  */
 public final class ClientStacks {
 
@@ -48,15 +47,53 @@ public final class ClientStacks {
      * @throws NullPointerException if an argument is {@code null}
      */
     public static HttpTransport retrying(final HttpTransport delegate, final RetryConfiguration retry) {
-        return new RetryingHttpTransport(requireNonNull(delegate, "delegate"), githubRetry(retry));
+        return new RetryingHttpTransport(requireNonNull(delegate, "delegate"), retry, GitHubRateLimitDetector.INSTANCE);
+    }
+
+    /**
+     * Wraps {@code delegate} in the retry layer of the GitHub stack, with GitHub's rate-limit detector, a given pause
+     * and a given clock.
+     *
+     * @param delegate transport to retry
+     * @param retry retry settings
+     * @param sleeper pause between attempts
+     * @param clock time source for reset times and gate blocks
+     * @return retrying transport that closes {@code delegate} when it is closed
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static RetryingHttpTransport retrying(
+            final HttpTransport delegate,
+            final RetryConfiguration retry,
+            final RetryingHttpTransport.Sleeper sleeper,
+            final Clock clock) {
+        return RetryingTransports.create(delegate, retry, GitHubRateLimitDetector.INSTANCE, sleeper, clock);
+    }
+
+    /**
+     * Wraps {@code delegate} in the retry layer of the GitHub stack, with GitHub's rate-limit detector, a given pause,
+     * clock and jitter source.
+     *
+     * @param delegate transport to retry
+     * @param retry retry settings
+     * @param sleeper pause between attempts
+     * @param clock time source for reset times and gate blocks
+     * @param random jitter source
+     * @return retrying transport that closes {@code delegate} when it is closed
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static RetryingHttpTransport retrying(
+            final HttpTransport delegate,
+            final RetryConfiguration retry,
+            final RetryingHttpTransport.Sleeper sleeper,
+            final Clock clock,
+            final RandomGenerator random) {
+        return RetryingTransports.create(delegate, retry, GitHubRateLimitDetector.INSTANCE, sleeper, clock, random);
     }
 
     /**
      * Builds the GitHub stack over {@code base} and returns a builder of the client on it. The builder's client owns
      * the stack: if the client cannot be built, {@code build()} of the returned builder closes the stack. If a
      * decorator or the builder refuses an argument, {@code base} is closed here and the rejection is rethrown.
-     * Package-private so that tests can replace the mutation interval and the retry layer, which production code takes
-     * from {@code configuration} and {@link RetryingHttpTransport}.
      *
      * @param base transport at the bottom of the stack, closed with the client or on a refusal
      * @param auth source of the bearer token
@@ -64,7 +101,7 @@ public final class ClientStacks {
      * @param configuration concurrency, retry and listener configuration
      * @param mutationInterval least time between the starts of two mutations; zero (GHES only, see
      *     {@link GitHubClientConfiguration}) leaves the mutations unpaced
-     * @param retrying builds the retry layer over the pacing layer and the retry configuration
+     * @param retrying builds the retry layer over the pacing layer, with GitHub's rate-limit detector
      * @return builder of the client
      */
     public static DefaultGitHubClient.Builder assemble(
@@ -73,50 +110,32 @@ public final class ClientStacks {
             final String userAgent,
             final GitHubClientConfiguration configuration,
             final Duration mutationInterval,
-            final BiFunction<HttpTransport, RetryConfiguration, HttpTransport> retrying) {
+            final RetryLayer retrying) {
+        final HttpTransport stack;
         try {
             final HttpTransportConfiguration transport = configuration.transport();
             logStack(configuration, transport, mutationInterval);
-            final HttpTransport retried = retrying.apply(
-                    MutationPacingHttpTransport.pacedBy(
-                            new ConcurrencyLimitingHttpTransport(
-                                    base, transport.maxConcurrentRequests(), transport.maxSlotWait()),
-                            mutationInterval),
-                    githubRetry(configuration.retry()));
-            final HttpTransport stack = new ConditionalCachingHttpTransport(
-                    retried,
-                    configuration.conditionalCacheMaxEntries(),
-                    configuration.conditionalCacheMaxBodyBytes(),
-                    configuration.conditionalCacheMaxBytes(),
-                    CONDITIONAL_CACHE_VARYING_HEADERS);
-            return configured(
-                    DefaultGitHubClient.builder(stack, configuration.configuration(), auth), userAgent, configuration);
+            stack = ClientStack.assemble(
+                    base,
+                    transport,
+                    configuration.retry(),
+                    GitHubRateLimitDetector.INSTANCE,
+                    mutationInterval,
+                    configuration.conditionalCache(),
+                    CONDITIONAL_CACHE_VARYING_HEADERS,
+                    retrying::apply);
         } catch (final RuntimeException rejected) {
-            // A decorator or the builder refused an argument, so no client owns the base transport yet, and it is
-            // released here. The decorators own nothing else.
             logRefused(rejected);
-            base.close();
             throw rejected;
         }
-    }
-
-    public static DefaultGitHubClient.Builder configured(
-            final DefaultGitHubClient.Builder builder,
-            final String userAgent,
-            final GitHubClientConfiguration configuration) {
-        builder.userAgent(userAgent).allowInsecureHttp(configuration.allowInsecureHttp());
-        final GitHubRateLimitListener listener = configuration.rateLimitListener();
-        if (listener != null) {
-            builder.rateLimitListener(listener);
+        try {
+            return DefaultGitHubClient.builder(stack, configuration, auth).userAgent(userAgent);
+        } catch (final RuntimeException rejected) {
+            // The builder refused an argument, so no client owns the stack yet, and it is released here.
+            logRefused(rejected);
+            stack.close();
+            throw rejected;
         }
-        configuration.flavor().ifPresent(builder::flavor);
-        configuration.ghesVersion().ifPresent(builder::ghesVersion);
-        builder.pagination(configuration.pagination());
-        final HttpCallObserver observer = configuration.callObserver();
-        if (observer != null) {
-            builder.callObserver(observer);
-        }
-        return builder;
     }
 
     public static void logRefused(final RuntimeException rejected) {
@@ -134,16 +153,25 @@ public final class ClientStacks {
         LOG.atDebug()
                 .setMessage("GitHub client stack for {}: at most {} concurrent request(s), mutation pacing {}, retry"
                         + " attempts {}, conditional cache {} entries")
-                .addArgument(() ->
-                        HttpUris.describeSafe(configuration.configuration().baseUri()))
+                .addArgument(() -> HttpUris.describeSafe(configuration.baseUri()))
                 .addArgument(transport.maxConcurrentRequests())
                 .addArgument(() -> mutationInterval.isZero() ? "off" : mutationInterval)
                 .addArgument(() -> configuration.retry().attempts())
-                .addArgument(configuration.conditionalCacheMaxEntries())
+                .addArgument(configuration.conditionalCache().maxEntries())
                 .log();
     }
 
-    private static RetryConfiguration githubRetry(final RetryConfiguration retry) {
-        return retry.withRateLimitDetector(GitHubRateLimitDetector.INSTANCE);
+    @FunctionalInterface
+    public interface RetryLayer {
+
+        /**
+         * Wraps {@code delegate} in a retry layer.
+         *
+         * @param delegate transport to retry
+         * @param retry retry settings
+         * @param detector recognizes rate-limited responses
+         * @return transport that closes {@code delegate} when it is closed
+         */
+        HttpTransport apply(HttpTransport delegate, RetryConfiguration retry, RateLimitDetector detector);
     }
 }

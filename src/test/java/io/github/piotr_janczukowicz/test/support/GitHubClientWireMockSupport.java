@@ -18,7 +18,6 @@ import io.github.piotr_janczukowicz.test.http.StubHttpServer;
 import io.github.piotr_janczukowicz.util.FileUtils;
 import java.net.URI;
 
-/** WireMock-style helpers for the integration tests of the transport. */
 public final class GitHubClientWireMockSupport {
 
     public static final JsonCodec CODEC = GitHubJsonCodecs.defaults();
@@ -32,7 +31,7 @@ public final class GitHubClientWireMockSupport {
     }
 
     public static WireMockClient client(final StubHttpServer http, final PaginationConfiguration pagination) {
-        final HttpTransport transport = HttpTransports.okHttp();
+        final HttpTransport transport = HttpTransports.create();
         final GitHubClient client =
                 TestGitHubClients.raw(transport, TestClients.configuration(http.baseUri()), pagination);
         return new WireMockClient(transport, client);

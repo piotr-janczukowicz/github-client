@@ -34,8 +34,8 @@ public final class GitHubPageQueries {
      * @throws NullPointerException if {@code request} or {@code config} is {@code null}
      * @throws IllegalArgumentException if explicit {@code perPage} exceeds 100
      */
-    public static int boundPerPage(final GitHubPageRequest request, final PaginationConfiguration config) {
-        return boundPerPage(request, config, PaginationConfiguration.MAX_PER_PAGE);
+    public static int effectivePerPage(final GitHubPageRequest request, final PaginationConfiguration config) {
+        return effectivePerPage(request, config, PaginationConfiguration.MAX_PER_PAGE);
     }
 
     /**
@@ -49,7 +49,7 @@ public final class GitHubPageQueries {
      * @throws NullPointerException if {@code request} or {@code config} is {@code null}
      * @throws IllegalArgumentException if explicit {@code perPage} exceeds {@code maxPerPage}
      */
-    public static int boundPerPage(
+    public static int effectivePerPage(
             final GitHubPageRequest request, final PaginationConfiguration config, final int maxPerPage) {
         requireNonNull(request, "request");
         requireNonNull(config, "config");
@@ -78,7 +78,7 @@ public final class GitHubPageQueries {
         requireNonNull(baseQuery, "baseQuery");
 
         final Map<String, String> parameters = new LinkedHashMap<>();
-        request.putQueryParameters(parameters);
+        request.addQuery(parameters);
         if (sendPerPage && !(request instanceof GitHubNoneRequest)) {
             parameters.put("per_page", String.valueOf(perPage));
         }

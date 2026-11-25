@@ -16,7 +16,6 @@ import org.jspecify.annotations.Nullable;
 public record GitHubSinceRequest(
         @Nullable Long since, @Nullable Integer perPage) implements GitHubPageRequest {
 
-    /** Query parameter name for since id. */
     public static final String SINCE_PARAM = "since";
 
     public GitHubSinceRequest {
@@ -78,7 +77,7 @@ public record GitHubSinceRequest(
      * @param query mutable query map
      */
     @Override
-    public void putQueryParameters(final Map<String, String> query) {
+    public void addQuery(final Map<String, String> query) {
         if (since != null) {
             query.put(SINCE_PARAM, String.valueOf(since));
         }

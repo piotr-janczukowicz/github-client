@@ -1,6 +1,7 @@
 package io.github.piotr_janczukowicz.github.client.app;
 
 import static io.github.piotr_janczukowicz.util.ValidationUtils.requireMatches;
+import static io.github.piotr_janczukowicz.util.ValidationUtils.requireNonNull;
 
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -23,7 +24,6 @@ final class GitHubAppJwts {
 
     static final Duration BACKDATE = Duration.ofSeconds(60);
     static final Duration LIFETIME = Duration.ofMinutes(9);
-    /** What an app id may consist of; anything else could break out of the JSON string of the {@code iss} claim. */
     static final Pattern APP_ID = Pattern.compile("\\A[A-Za-z0-9._-]+\\z");
 
     private static final Logger LOG = LoggerFactory.getLogger(GitHubAppJwts.class);
@@ -69,7 +69,7 @@ final class GitHubAppJwts {
      *     and {@code -}
      */
     static String requireAppId(final String appId) {
-        return requireMatches(appId, APP_ID, "appId");
+        return requireMatches(requireNonNull(appId, "appId"), APP_ID, "appId");
     }
 
     /**

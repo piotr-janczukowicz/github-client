@@ -180,7 +180,7 @@ class GitHubCallerIntegrationTest {
     }
 
     @Test
-    void fetchResult_shouldExposeEtag_whenBodyPresent() throws Exception {
+    void fetchWithResponse_shouldExposeEtag_whenBodyPresent() throws Exception {
         HTTP.stub(
                 GET,
                 PATH,
@@ -191,7 +191,7 @@ class GitHubCallerIntegrationTest {
 
         final HttpResult<Thing> result;
         try (final GitHubClientWireMockSupport.WireMockClient client = client(HTTP)) {
-            result = client.caller().fetchResult(HttpCall.get(PATH), Thing.class);
+            result = client.caller().fetchWithResponse(HttpCall.get(PATH), Thing.class);
         }
 
         assertSoftly(softly -> {
@@ -204,12 +204,13 @@ class GitHubCallerIntegrationTest {
     }
 
     @Test
-    void fetchResult_shouldExposeEtagAndNotModified_whenConditionalHits() throws Exception {
+    void fetchWithResponse_shouldExposeEtagAndNotModified_whenConditionalHits() throws Exception {
         HTTP.stub(GET, PATH, status(NOT_MODIFIED).header(ETAG, ETAG_VALUE));
 
         final HttpResult<Thing> result;
         try (final GitHubClientWireMockSupport.WireMockClient client = client(HTTP)) {
-            result = client.caller().fetchResult(HttpCall.get(PATH).withHeader(IF_NONE_MATCH, ETAG_VALUE), Thing.class);
+            result = client.caller()
+                    .fetchWithResponse(HttpCall.get(PATH).withHeader(IF_NONE_MATCH, ETAG_VALUE), Thing.class);
         }
 
         assertSoftly(softly -> {
@@ -234,12 +235,11 @@ class GitHubCallerIntegrationTest {
     }
 
     @Test
-    void fetchOrEmpty_shouldFail_whenNotModifiedWithoutConditionalHeader() {
+    void find_shouldFail_whenNotModifiedWithoutConditionalHeader() {
         HTTP.stub(GET, PATH, status(NOT_MODIFIED));
 
         try (final GitHubClientWireMockSupport.WireMockClient client = client(HTTP)) {
-            final Throwable thrown =
-                    catchThrowable(() -> client.caller().fetchOrEmpty(HttpCall.get(PATH), Thing.class));
+            final Throwable thrown = catchThrowable(() -> client.caller().find(HttpCall.get(PATH), Thing.class));
 
             assertThat(thrown).isInstanceOf(GitHubApiException.class);
         }
@@ -300,11 +300,11 @@ class GitHubCallerIntegrationTest {
     }
 
     @Test
-    void fetchResult_shouldDecodeTypedList_whenConditionalHitsOrMisses() throws Exception {
+    void fetchWithResponse_shouldDecodeTypedList_whenConditionalHitsOrMisses() throws Exception {
         HTTP.stub(GET, PATH, status(OK).header(CONTENT_TYPE, "application/json").body(json("[{\"name\":\"a\"}]")));
         final HttpResult<List<Thing>> result;
         try (final GitHubClientWireMockSupport.WireMockClient client = client(HTTP)) {
-            result = client.caller().fetchResult(HttpCall.get(PATH), JsonTypes.listOf(Thing.class));
+            result = client.caller().fetchWithResponse(HttpCall.get(PATH), JsonTypes.listOf(Thing.class));
         }
         assertThat(result.value()).contains(List.of(new Thing("a")));
 
@@ -312,7 +312,7 @@ class GitHubCallerIntegrationTest {
         final HttpResult<List<Thing>> notModified;
         try (final GitHubClientWireMockSupport.WireMockClient client = client(HTTP)) {
             notModified = client.caller()
-                    .fetchResult(
+                    .fetchWithResponse(
                             HttpCall.get(PATH).withHeader(IF_NONE_MATCH, ETAG_VALUE), JsonTypes.listOf(Thing.class));
         }
         assertThat(notModified.isNotModified()).isTrue();

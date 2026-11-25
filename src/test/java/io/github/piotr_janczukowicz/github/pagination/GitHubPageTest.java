@@ -80,8 +80,8 @@ class GitHubPageTest {
 
         assertThat(page.items()).containsExactly("a");
         assertThat(page.totalCount()).isEqualTo(2);
-        assertThat(page.areResultsIncomplete()).isTrue();
-        assertThat(page.envelope()).isEqualTo(envelope);
+        assertThat(page.isIncomplete()).isTrue();
+        assertThat(page.searchResponse()).isEqualTo(envelope);
     }
 
     @Test
@@ -102,10 +102,10 @@ class GitHubPageTest {
 
         final GitHubPage<Object> page = new GitHubPage<>(List.of("a"), session, 1);
 
-        assertThat(page.areResultsIncomplete()).isFalse();
+        assertThat(page.isIncomplete()).isFalse();
         assertThat(page.searchType()).isNull();
         assertThat(page.lexicalFallbackReasons()).isEmpty();
-        assertThat(page.envelope()).isNull();
+        assertThat(page.searchResponse()).isNull();
     }
 
     @Test

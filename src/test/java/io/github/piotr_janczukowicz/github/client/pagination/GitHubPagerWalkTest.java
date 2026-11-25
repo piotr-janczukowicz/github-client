@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.piotr_janczukowicz.github.client.GitHubClient;
+import io.github.piotr_janczukowicz.github.client.GitHubClientConfiguration;
 import io.github.piotr_janczukowicz.github.client.TestGitHubClients;
 import io.github.piotr_janczukowicz.github.client.exception.GitHubApiException;
 import io.github.piotr_janczukowicz.github.client.exception.GitHubRateLimitException;
@@ -35,7 +36,6 @@ import io.github.piotr_janczukowicz.http.HttpHeaders;
 import io.github.piotr_janczukowicz.http.HttpRequest;
 import io.github.piotr_janczukowicz.http.HttpResponse;
 import io.github.piotr_janczukowicz.http.HttpStatus;
-import io.github.piotr_janczukowicz.http.client.HttpClientConfiguration;
 import io.github.piotr_janczukowicz.http.transport.HttpTransport;
 import io.github.piotr_janczukowicz.json.JsonCodec;
 import io.github.piotr_janczukowicz.json.JsonType;
@@ -69,6 +69,7 @@ import org.junit.jupiter.api.function.ThrowingConsumer;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -889,7 +890,7 @@ class GitHubPagerWalkTest {
         }
 
         assertThat(first.totalCount()).isEqualTo(2);
-        assertThat(first.areResultsIncomplete()).isFalse();
+        assertThat(first.isIncomplete()).isFalse();
         assertThat(first.items()).containsExactly("a");
 
         final GitHubPage<String> second = first.next().orElseThrow();
@@ -897,7 +898,7 @@ class GitHubPagerWalkTest {
 
         assertSoftly(softly -> {
             softly.assertThat(second.items()).containsExactly("b");
-            softly.assertThat(second.areResultsIncomplete()).isTrue();
+            softly.assertThat(second.isIncomplete()).isTrue();
             softly.assertThat(third).isEmpty();
         });
     }
@@ -1191,7 +1192,7 @@ class GitHubPagerWalkTest {
                 .thenReturn(jsonResponseWithLink(
                         "users-one.json", "<https://ghe.example/api/v3/users?page=2>; rel=\"next\""))
                 .thenReturn(jsonResponse("users-two.json"));
-        final HttpClientConfiguration config =
+        final GitHubClientConfiguration config =
                 TestClients.configurationBuilder(TestHosts.GHES).build();
 
         try (final GitHubClient client = TestGitHubClients.raw(transport, config, TestClients.auth())) {
@@ -1360,7 +1361,7 @@ class GitHubPagerWalkTest {
 
     @Test
     void loadNext_shouldFollowNext_whenLinkSentAsTwoHeaderLines() throws Exception {
-        final HttpHeaders twoLines = HttpHeaders.fromWire(Map.of(
+        final HttpHeaders twoLines = HttpHeaders.ofLists(Map.of(
                 LINK,
                 List.of(
                         "<https://api.github.com/repos?page=1&per_page=2>; rel=\"prev\"",
@@ -1460,11 +1461,16 @@ class GitHubPagerWalkTest {
                 .hasMessageContaining("configure the client with the instance's configured hostname");
     }
 
-    @Test
-    void loadNext_shouldNotHint_whenLinkAlsoLeavesTheBasePath() throws Exception {
+    @ParameterizedTest
+    @CsvSource({
+        "https://internal.example/elsewhere/repos?page=2, outside the API base URI",
+        "urn:example:next, is not an http(s) URL",
+        "https://my_host/repos?page=2, is not an http(s) URL"
+    })
+    void loadNext_shouldNotHint_whenTheHostnameSettingCannotFixTheLink(final String link, final String reason)
+            throws Exception {
         when(transport.execute(any()))
-                .thenReturn(jsonResponseWithLink(
-                        "users-one-two.json", "<https://internal.example/elsewhere/repos?page=2>; rel=\"next\""));
+                .thenReturn(jsonResponseWithLink("users-one-two.json", "<" + link + ">; rel=\"next\""));
 
         final Throwable thrown;
         try (final GitHubClient client = TestClients.client(TestHosts.GHES, transport)) {
@@ -1474,7 +1480,7 @@ class GitHubPagerWalkTest {
 
         assertThat(thrown)
                 .isInstanceOf(PaginationException.class)
-                .hasMessageContaining("outside the API base URI")
+                .hasMessageContaining(reason)
                 .hasMessageNotContaining("configured hostname");
     }
 
@@ -1659,7 +1665,7 @@ class GitHubPagerWalkTest {
                 client.pagination(),
                 new GitHubPageTarget("/scim", Map.of(), overlay),
                 request,
-                GitHubListSpec.startIndexWrapper(
+                GitHubListSpec.wrappedStartIndex(
                         ScimNamesPage.class, ScimNamesPage::names, ScimNamesPage::totalResults));
     }
 
@@ -1670,7 +1676,7 @@ class GitHubPagerWalkTest {
                 client.pagination(),
                 new GitHubPageTarget("/repos", Map.of(), HttpHeaders.empty()),
                 request,
-                GitHubListSpec.wrapper(
+                GitHubListSpec.wrapped(
                         GitHubPageRequestKindValidators.PAGE,
                         NamesPage.class,
                         NamesPage::names,
@@ -1678,7 +1684,7 @@ class GitHubPagerWalkTest {
     }
 
     private GitHubClient ghesClient() {
-        final HttpClientConfiguration config =
+        final GitHubClientConfiguration config =
                 TestClients.configurationBuilder(TestHosts.GHES).build();
         return TestGitHubClients.raw(transport, config, TestClients.auth());
     }
@@ -1716,12 +1722,12 @@ class GitHubPagerWalkTest {
     }
 
     private static GitHubListSpec<String> namesSpec() {
-        return GitHubListSpec.wrapper(
+        return GitHubListSpec.wrapped(
                 GitHubPageRequestKindValidators.PAGE, NamesPage.class, NamesPage::names, NamesPage::totalCount);
     }
 
     private static GitHubListSpec<String> scimNamesSpec() {
-        return GitHubListSpec.startIndexWrapper(ScimNamesPage.class, ScimNamesPage::names, ScimNamesPage::totalResults);
+        return GitHubListSpec.wrappedStartIndex(ScimNamesPage.class, ScimNamesPage::names, ScimNamesPage::totalResults);
     }
 
     private GitHubPage<TestUser> load(final GitHubClient client, final String path, final GitHubPageRequest request)
@@ -1958,7 +1964,7 @@ class GitHubPagerWalkTest {
             } else {
                 lexicalFallbackReasons = new ArrayList<>();
                 for (final JsonNode reason : reasons) {
-                    lexicalFallbackReasons.add(GitHubLexicalFallbackReason.fromWire(reason.asString()));
+                    lexicalFallbackReasons.add(GitHubLexicalFallbackReason.of(reason.asString()));
                 }
             }
             return new GitHubSearchEnvelope<>(
@@ -1966,8 +1972,7 @@ class GitHubPagerWalkTest {
                     tree.get("incomplete_results").asBoolean(),
                     items,
                     tree.has("search_type")
-                            ? GitHubIssueSearchType.fromWire(
-                                    tree.get("search_type").asString())
+                            ? GitHubIssueSearchType.of(tree.get("search_type").asString())
                             : null,
                     lexicalFallbackReasons);
         };
@@ -2337,40 +2342,6 @@ class GitHubPagerWalkTest {
 
         assertThat(thrown).isInstanceOf(PaginationLoopException.class);
         verify(transport, times(1)).execute(any());
-    }
-
-    @Test
-    void loadNext_shouldFailWithoutHint_whenTheLinkIsOpaque() throws Exception {
-        when(transport.execute(any()))
-                .thenReturn(jsonResponseWithLink("users-one-two.json", "<urn:example:next>; rel=\"next\""));
-
-        final Throwable thrown;
-        try (final GitHubClient client = TestClients.client(TestHosts.GHES, transport)) {
-            final GitHubPage<TestUser> first = load(client, "/repos", GitHubPageNumberRequest.of(1, 2));
-            thrown = catchThrowable(first::next);
-        }
-
-        assertThat(thrown)
-                .isInstanceOf(PaginationException.class)
-                .hasMessageContaining("is not an http(s) URL")
-                .hasMessageNotContaining("configured hostname");
-    }
-
-    @Test
-    void loadNext_shouldFailWithoutHint_whenTheLinkHostIsNotAValidHostName() throws Exception {
-        when(transport.execute(any()))
-                .thenReturn(jsonResponseWithLink("users-one-two.json", "<https://my_host/repos?page=2>; rel=\"next\""));
-
-        final Throwable thrown;
-        try (final GitHubClient client = TestClients.client(TestHosts.GHES, transport)) {
-            final GitHubPage<TestUser> first = load(client, "/repos", GitHubPageNumberRequest.of(1, 2));
-            thrown = catchThrowable(first::next);
-        }
-
-        assertThat(thrown)
-                .isInstanceOf(PaginationException.class)
-                .hasMessageContaining("is not an http(s) URL")
-                .hasMessageNotContaining("configured hostname");
     }
 
     @Test

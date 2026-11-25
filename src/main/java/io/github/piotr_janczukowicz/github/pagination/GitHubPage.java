@@ -39,7 +39,6 @@ import org.jspecify.annotations.Nullable;
  */
 public final class GitHubPage<T> implements Page<T, GitHubPage<T>> {
 
-    /** Inclusive maximum number of search results GitHub returns for one query. */
     public static final int SEARCH_RESULT_LIMIT = 1000;
 
     private final List<T> items;
@@ -154,8 +153,8 @@ public final class GitHubPage<T> implements Page<T, GitHubPage<T>> {
      *
      * @return envelope, or {@code null} for a list page
      */
-    public @Nullable GitHubSearchEnvelope<T> envelope() {
-        return details.envelope();
+    public @Nullable GitHubSearchEnvelope<T> searchResponse() {
+        return details.searchResponse();
     }
 
     /**
@@ -163,8 +162,8 @@ public final class GitHubPage<T> implements Page<T, GitHubPage<T>> {
      *
      * @return incomplete-results flag, or {@code false} when this is not a search page
      */
-    public boolean areResultsIncomplete() {
-        return details.areResultsIncomplete();
+    public boolean isIncomplete() {
+        return details.isIncomplete();
     }
 
     /**
@@ -287,7 +286,6 @@ public final class GitHubPage<T> implements Page<T, GitHubPage<T>> {
         return pageCount;
     }
 
-    /** What a page knows beyond its items: the wrapper count of a list page, or the envelope of a search page. */
     private sealed interface Details<T> permits ListDetails, SearchDetails {
 
         @Nullable Integer totalCount();
@@ -296,9 +294,9 @@ public final class GitHubPage<T> implements Page<T, GitHubPage<T>> {
 
         @Nullable Integer totalArchivedCount();
 
-        @Nullable GitHubSearchEnvelope<T> envelope();
+        @Nullable GitHubSearchEnvelope<T> searchResponse();
 
-        boolean areResultsIncomplete();
+        boolean isIncomplete();
 
         @Nullable GitHubIssueSearchType searchType();
 
@@ -319,12 +317,12 @@ public final class GitHubPage<T> implements Page<T, GitHubPage<T>> {
         }
 
         @Override
-        public @Nullable GitHubSearchEnvelope<T> envelope() {
+        public @Nullable GitHubSearchEnvelope<T> searchResponse() {
             return null;
         }
 
         @Override
-        public boolean areResultsIncomplete() {
+        public boolean isIncomplete() {
             return false;
         }
 
@@ -339,11 +337,11 @@ public final class GitHubPage<T> implements Page<T, GitHubPage<T>> {
         }
     }
 
-    private record SearchDetails<T>(GitHubSearchEnvelope<T> envelope) implements Details<T> {
+    private record SearchDetails<T>(GitHubSearchEnvelope<T> searchResponse) implements Details<T> {
 
         @Override
         public Integer totalCount() {
-            return envelope.totalCount();
+            return searchResponse.totalCount();
         }
 
         @Override
@@ -357,18 +355,18 @@ public final class GitHubPage<T> implements Page<T, GitHubPage<T>> {
         }
 
         @Override
-        public boolean areResultsIncomplete() {
-            return envelope.incompleteResults();
+        public boolean isIncomplete() {
+            return searchResponse.incompleteResults();
         }
 
         @Override
         public @Nullable GitHubIssueSearchType searchType() {
-            return envelope.searchType();
+            return searchResponse.searchType();
         }
 
         @Override
         public List<GitHubLexicalFallbackReason> lexicalFallbackReasons() {
-            final List<GitHubLexicalFallbackReason> reasons = envelope.lexicalFallbackReasons();
+            final List<GitHubLexicalFallbackReason> reasons = searchResponse.lexicalFallbackReasons();
             return ListUtils.orEmpty(reasons);
         }
     }

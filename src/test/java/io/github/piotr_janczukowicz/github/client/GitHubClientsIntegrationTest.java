@@ -27,7 +27,6 @@ import io.github.piotr_janczukowicz.http.HttpResponse;
 import io.github.piotr_janczukowicz.http.ResponseTooLargeException;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
 import io.github.piotr_janczukowicz.http.client.HttpCallEvent;
-import io.github.piotr_janczukowicz.http.client.HttpClientConfiguration;
 import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProviders;
 import io.github.piotr_janczukowicz.http.transport.HttpTransportConfiguration;
 import io.github.piotr_janczukowicz.http.transport.RetryConfiguration;
@@ -59,7 +58,7 @@ class GitHubClientsIntegrationTest {
     void create_shouldApplyTransportConfiguration_whenConfigurationGiven() {
         API.stub(GET, USER_PATH, status(OK).body(new byte[64]));
         final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
-                .configuration(configuration())
+                .baseUri(baseUri())
                 .transport(HttpTransportConfiguration.builder()
                         .maxResponseBytes(16)
                         .build())
@@ -80,8 +79,10 @@ class GitHubClientsIntegrationTest {
     void create_shouldSendRequests_whenOnlyConfigurationGiven() throws Exception {
         API.stub(GET, USER_PATH, status(OK));
 
-        try (final GitHubClient client =
-                GitHubClients.create(TestClients.auth(), TestClients.USER_AGENT, configuration())) {
+        try (final GitHubClient client = GitHubClients.create(
+                TestClients.auth(),
+                TestClients.USER_AGENT,
+                GitHubClientConfiguration.builder().baseUri(baseUri()).build())) {
             assertThat(get(client, USER_PATH).statusCode()).isEqualTo(OK.code());
         }
     }
@@ -90,8 +91,10 @@ class GitHubClientsIntegrationTest {
     void execute_shouldSendNoAuthorization_whenNone() throws Exception {
         API.stub(GET, USER_PATH, status(OK));
 
-        try (final GitHubClient client =
-                GitHubClients.create(AuthenticationProviders.none(), TestClients.USER_AGENT, configuration())) {
+        try (final GitHubClient client = GitHubClients.create(
+                AuthenticationProviders.none(),
+                TestClients.USER_AGENT,
+                GitHubClientConfiguration.builder().baseUri(baseUri()).build())) {
             assertThat(get(client, USER_PATH).statusCode()).isEqualTo(OK.code());
         }
 
@@ -103,8 +106,10 @@ class GitHubClientsIntegrationTest {
         API.stub(GET, USER_PATH, status(UNAUTHORIZED));
 
         final Throwable thrown;
-        try (final GitHubClient client =
-                GitHubClients.create(AuthenticationProviders.none(), TestClients.USER_AGENT, configuration())) {
+        try (final GitHubClient client = GitHubClients.create(
+                AuthenticationProviders.none(),
+                TestClients.USER_AGENT,
+                GitHubClientConfiguration.builder().baseUri(baseUri()).build())) {
             final HttpCall call = HttpCall.get(USER_PATH);
 
             thrown = catchThrowable(() -> client.execute(call));
@@ -121,8 +126,10 @@ class GitHubClientsIntegrationTest {
                 GET, "/start", status(FOUND.code()).header(LOCATION, OTHER.uri("/target") + "?X-Amz-Signature=secret"));
 
         final Throwable thrown;
-        try (final GitHubClient client =
-                GitHubClients.create(TestClients.auth(), TestClients.USER_AGENT, configuration())) {
+        try (final GitHubClient client = GitHubClients.create(
+                TestClients.auth(),
+                TestClients.USER_AGENT,
+                GitHubClientConfiguration.builder().baseUri(baseUri()).build())) {
             final HttpCall call = HttpCall.get("/start");
 
             thrown = catchThrowable(() -> client.execute(call));
@@ -137,9 +144,8 @@ class GitHubClientsIntegrationTest {
     @Test
     void createTokenClient_shouldSendAuthorizationUserAgentAndApiVersion_whenRequestSent() throws Exception {
         API.stub(GET, USER_PATH, status(OK));
-        final GitHubClientConfiguration clientConfiguration = GitHubClientConfiguration.builder()
-                .configuration(configuration())
-                .build();
+        final GitHubClientConfiguration clientConfiguration =
+                GitHubClientConfiguration.builder().baseUri(baseUri()).build();
 
         try (final GitHubClient client =
                 GitHubClients.createTokenClient(TestClients.auth(), TestClients.USER_AGENT, clientConfiguration)) {
@@ -160,7 +166,7 @@ class GitHubClientsIntegrationTest {
                 .minRateLimitWait(Duration.ZERO)
                 .build();
         final GitHubClientConfiguration clientConfiguration = GitHubClientConfiguration.builder()
-                .configuration(configuration())
+                .baseUri(baseUri())
                 .retry(retry)
                 .build();
 
@@ -179,7 +185,7 @@ class GitHubClientsIntegrationTest {
         API.stub(GET, USER_PATH, status(OK));
         final List<HttpCallEvent> events = new CopyOnWriteArrayList<>();
         final GitHubClientConfiguration clientConfiguration = GitHubClientConfiguration.builder()
-                .configuration(configuration())
+                .baseUri(baseUri())
                 .callObserver(events::add)
                 .build();
 
@@ -197,7 +203,7 @@ class GitHubClientsIntegrationTest {
         API.stub(GET, USER_PATH, withQuota(status(OK), 4990));
         final List<GitHubRateLimitSnapshot> seen = new CopyOnWriteArrayList<>();
         final GitHubClientConfiguration clientConfiguration = GitHubClientConfiguration.builder()
-                .configuration(configuration())
+                .baseUri(baseUri())
                 .rateLimitListener(seen::add)
                 .build();
 
@@ -219,8 +225,8 @@ class GitHubClientsIntegrationTest {
                 .header(RATE_LIMIT_RESOURCE, "core");
     }
 
-    private static HttpClientConfiguration configuration() {
-        return TestClients.configuration(URI.create(API.baseUri() + "/"));
+    private static URI baseUri() {
+        return URI.create(API.baseUri() + "/");
     }
 
     private static HttpResponse get(final GitHubClient client, final String path) throws IOException {

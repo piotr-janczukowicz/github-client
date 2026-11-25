@@ -3,8 +3,8 @@ package io.github.piotr_janczukowicz.github.client.app;
 import static io.github.piotr_janczukowicz.util.ValidationUtils.requireNonNull;
 
 import io.github.piotr_janczukowicz.github.client.GitHubClient;
+import io.github.piotr_janczukowicz.github.client.GitHubClientConfiguration;
 import io.github.piotr_janczukowicz.github.client.TestGitHubClients;
-import io.github.piotr_janczukowicz.http.client.HttpClientConfiguration;
 import io.github.piotr_janczukowicz.http.transport.HttpTransport;
 import io.github.piotr_janczukowicz.test.TestClients;
 import java.time.Clock;
@@ -27,7 +27,7 @@ final class TestInstallationAuths {
 
     static GitHubInstallationAuthenticationProvider create(
             final HttpTransport transport,
-            final HttpClientConfiguration clientConfiguration,
+            final GitHubClientConfiguration clientConfiguration,
             final GitHubInstallationAuthConfiguration configuration,
             final Clock clock) {
         requireNonNull(transport, "transport");

@@ -21,6 +21,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.piotr_janczukowicz.github.client.exception.GitHubForbiddenException;
 import io.github.piotr_janczukowicz.github.client.exception.GitHubRateLimitException;
+import io.github.piotr_janczukowicz.github.client.internal.ClientStacks;
 import io.github.piotr_janczukowicz.github.client.internal.DefaultGitHubClient;
 import io.github.piotr_janczukowicz.github.client.ratelimit.GitHubRateLimitDetector;
 import io.github.piotr_janczukowicz.github.client.ratelimit.GitHubRateLimitInfo;
@@ -31,14 +32,12 @@ import io.github.piotr_janczukowicz.http.HttpRequest;
 import io.github.piotr_janczukowicz.http.HttpResponse;
 import io.github.piotr_janczukowicz.http.HttpStatus;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
-import io.github.piotr_janczukowicz.http.client.HttpClientConfiguration;
 import io.github.piotr_janczukowicz.http.transport.HttpTransport;
 import io.github.piotr_janczukowicz.http.transport.RateLimitEvent;
 import io.github.piotr_janczukowicz.http.transport.RetryConfiguration;
 import io.github.piotr_janczukowicz.http.transport.RetryingHttpTransport;
 import io.github.piotr_janczukowicz.test.TestClients;
 import io.github.piotr_janczukowicz.test.http.HttpTransportMocks;
-import io.github.piotr_janczukowicz.test.http.TestRetryingTransports;
 import io.github.piotr_janczukowicz.testsupport.UnitTest;
 import io.github.piotr_janczukowicz.util.DateTimeUtils;
 import java.time.Clock;
@@ -50,7 +49,6 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
-import java.util.Optional;
 import nl.altindag.log.LogCaptor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -91,8 +89,7 @@ class GitHubClientRateLimitRetryTest {
     void execute_shouldRetryForbiddenSecondaryLimit_whenClientWrapsInjectedTransport() throws Exception {
         final HttpResponse limited = RateLimitResponses.secondary(HttpStatus.FORBIDDEN);
         when(delegate.execute(any())).thenReturn(limited, RateLimitResponses.ok());
-        final HttpClientConfiguration configuration =
-                HttpClientConfiguration.builder(GITHUB_BASE).build();
+        final GitHubClientConfiguration configuration = TestClients.configuration(GITHUB_BASE);
 
         final HttpResponse response;
         try (final GitHubClient client = TestGitHubClients.raw(
@@ -109,7 +106,6 @@ class GitHubClientRateLimitRetryTest {
         final HttpResponse limited = response(FORBIDDEN, null, RATE_LIMIT_REMAINING, "0", RATE_LIMIT_RESET, "0");
         when(delegate.execute(any())).thenReturn(limited, RateLimitResponses.ok());
         final RetryConfiguration retry = RetryConfiguration.builder()
-                .rateLimitDetector(GitHubRateLimitDetector.INSTANCE)
                 .rateLimitJitter(Duration.ZERO)
                 .clockSkewMargin(Duration.ZERO)
                 .build();
@@ -153,10 +149,8 @@ class GitHubClientRateLimitRetryTest {
         final Instant resetAt = CLOCK.instant().plus(Duration.ofMinutes(40)).truncatedTo(ChronoUnit.SECONDS);
         when(delegate.execute(any()))
                 .thenReturn(RateLimitResponses.primary(HttpStatus.FORBIDDEN, CLOCK.instant(), resetAt, "core"));
-        final RetryConfiguration retry = RetryConfiguration.builder()
-                .rateLimitJitter(Duration.ZERO)
-                .build()
-                .withRateLimitDetector(GitHubRateLimitDetector.INSTANCE);
+        final RetryConfiguration retry =
+                RetryConfiguration.builder().rateLimitJitter(Duration.ZERO).build();
         final List<Duration> sleeps = new ArrayList<>();
 
         final GitHubClient client = clientOnClock(retry, CLOCK, sleeps);
@@ -258,20 +252,6 @@ class GitHubClientRateLimitRetryTest {
 
         assertThat(response.statusCode()).isEqualTo(HttpStatus.OK.code());
         verify(delegate, times(3)).execute(any());
-    }
-
-    @Test
-    void execute_shouldApplyGitHubDetector_whenRetryHasExplicitDetector() throws Exception {
-        final HttpResponse limited = RateLimitResponses.secondary(HttpStatus.FORBIDDEN);
-        when(delegate.execute(any())).thenReturn(limited, RateLimitResponses.ok());
-        final RetryConfiguration retry = withoutWaits()
-                .rateLimitDetector((response, clock) -> Optional.empty())
-                .build();
-
-        final HttpResponse response = configuredClient(retry).execute(GET_USER);
-
-        assertThat(response.statusCode()).isEqualTo(HttpStatus.OK.code());
-        verify(delegate, times(2)).execute(any());
     }
 
     @Test
@@ -592,7 +572,7 @@ class GitHubClientRateLimitRetryTest {
     private GitHubClient configuredClient(final RetryConfiguration retry) {
         final GitHubClient client = TestGitHubClients.raw(
                 TestGitHubClients.retrying(delegate, retry),
-                HttpClientConfiguration.builder(GITHUB_BASE).build(),
+                TestClients.configuration(GITHUB_BASE),
                 TestClients.auth());
         opened.push(client);
         return client;
@@ -600,7 +580,6 @@ class GitHubClientRateLimitRetryTest {
 
     private static RetryConfiguration detectingRetry(final Duration maxRateLimitWait) {
         return RetryConfiguration.builder()
-                .rateLimitDetector(GitHubRateLimitDetector.INSTANCE)
                 .minRateLimitWait(Duration.ZERO)
                 .maxRateLimitWait(maxRateLimitWait)
                 .rateLimitJitter(Duration.ZERO)
@@ -608,7 +587,8 @@ class GitHubClientRateLimitRetryTest {
     }
 
     private GitHubClient clientWithRetry(final RetryConfiguration retry) {
-        final RetryingHttpTransport retrying = new RetryingHttpTransport(delegate, retry);
+        final RetryingHttpTransport retrying =
+                new RetryingHttpTransport(delegate, retry, GitHubRateLimitDetector.INSTANCE);
         final GitHubClient client =
                 TestGitHubClients.raw(retrying, TestClients.configuration(GITHUB_BASE), TestClients.auth());
         opened.push(retrying);
@@ -617,7 +597,7 @@ class GitHubClientRateLimitRetryTest {
     }
 
     private GitHubClient clientOnClock(final RetryConfiguration retry, final Clock clock, final List<Duration> sleeps) {
-        final RetryingHttpTransport retrying = TestRetryingTransports.create(delegate, retry, sleeps::add, clock);
+        final RetryingHttpTransport retrying = ClientStacks.retrying(delegate, retry, sleeps::add, clock);
         final GitHubClient client = DefaultGitHubClient.builder(
                         retrying, TestClients.configuration(GITHUB_BASE), TestClients.auth())
                 .userAgent(TestClients.USER_AGENT)

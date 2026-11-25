@@ -4,7 +4,6 @@ import static io.github.piotr_janczukowicz.github.GitHubHeaders.API_VERSION;
 import static io.github.piotr_janczukowicz.github.client.GitHubCallerFixture.MARKDOWN;
 import static io.github.piotr_janczukowicz.github.client.GitHubCallerFixture.MARKDOWN_RAW;
 import static io.github.piotr_janczukowicz.github.client.GitHubCallerFixture.REPOS;
-import static io.github.piotr_janczukowicz.github.client.GitHubCallerFixture.REPOS_ONE;
 import static io.github.piotr_janczukowicz.github.client.GitHubCallerFixture.SEARCH_TOPICS;
 import static io.github.piotr_janczukowicz.github.client.GitHubCallerFixture.TOPIC_ENVELOPE;
 import static io.github.piotr_janczukowicz.github.client.GitHubCallerFixture.UPLOAD_URI;
@@ -341,29 +340,6 @@ class GitHubCallerTest {
     }
 
     @Test
-    void jsonIfPresent_shouldOmitBodyAndContentType_whenValueNull() throws Exception {
-        when(transport.execute(any())).thenReturn(okResponse());
-
-        caller.send(caller.jsonIfPresent(api.patch(REPOS_ONE), null));
-
-        final HttpRequest request = singleRequest(transport);
-        assertSoftly(softly -> {
-            softly.assertThat(request.method()).isEqualTo(HttpMethod.PATCH);
-            softly.assertThat(request.body().isAbsent()).isTrue();
-            softly.assertThat(request.headers().get(CONTENT_TYPE)).isEmpty();
-        });
-    }
-
-    @Test
-    void jsonIfPresent_shouldEncodeJson_whenValuePresent() throws Exception {
-        when(transport.execute(any())).thenReturn(okResponse());
-
-        caller.send(caller.jsonIfPresent(api.put(REPOS_ONE), Map.of("name", "demo")));
-
-        assertThat(singleRequest(transport).headers().get(CONTENT_TYPE)).contains("application/json");
-    }
-
-    @Test
     void body_shouldSendRawBytesWithoutJsonContentType_whenCalled() throws Exception {
         when(transport.execute(any())).thenReturn(okResponse());
         final HttpBody body = HttpBody.of("raw".getBytes(StandardCharsets.UTF_8));
@@ -468,7 +444,7 @@ class GitHubCallerTest {
     }
 
     @Test
-    void fetchOrEmpty_shouldReturnEmpty_whenNotFound() throws Exception {
+    void find_shouldReturnEmpty_whenNotFound() throws Exception {
         when(transport.execute(any())).thenReturn(response(HttpStatus.NOT_FOUND.code(), "{\"message\":\"Not Found\"}"));
         final JsonCodec codec = mock(JsonCodec.class);
 
@@ -476,7 +452,7 @@ class GitHubCallerTest {
         try (final GitHubClient client = TestGitHubClients.raw(
                 transport, TestClients.configurationBuilder(GITHUB_BASE).build(), TestClients.auth())) {
             final GitHubCaller spied = new GitHubCaller(client, codec);
-            user = spied.fetchOrEmpty(new TestApi(spied).get(USERS_MISSING), TestUser.class);
+            user = spied.find(new TestApi(spied).get(USERS_MISSING), TestUser.class);
         }
 
         assertThat(user).isEmpty();
@@ -484,43 +460,43 @@ class GitHubCallerTest {
     }
 
     @Test
-    void fetchOrEmpty_shouldThrow_whenForbidden() throws Exception {
+    void find_shouldThrow_whenForbidden() throws Exception {
         when(transport.execute(any())).thenReturn(response(HttpStatus.FORBIDDEN.code(), "{\"message\":\"nope\"}"));
 
-        final Throwable thrown = catchThrowable(() -> caller.fetchOrEmpty(api.get(USERS_MISSING), TestUser.class));
+        final Throwable thrown = catchThrowable(() -> caller.find(api.get(USERS_MISSING), TestUser.class));
 
         assertThat(thrown).isInstanceOf(GitHubForbiddenException.class);
     }
 
     @Test
-    void fetchUnless_shouldReturnEmpty_whenStatusMatches() throws Exception {
+    void fetchExcept_shouldReturnEmpty_whenStatusMatches() throws Exception {
         when(transport.execute(any())).thenReturn(response(HttpStatus.NO_CONTENT.code(), null));
 
-        final Optional<TestUser> user = caller.fetchUnless(api.get(MERGES), TestUser.class, HttpStatus.NO_CONTENT);
+        final Optional<TestUser> user = caller.fetchExcept(api.get(MERGES), TestUser.class, HttpStatus.NO_CONTENT);
 
         assertThat(user).isEmpty();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"{}", " { \n\t} ", "{\r\n}", "{\f}", "{\u000B}"})
-    void fetchUnless_shouldReturnEmpty_whenBodyIsEmptyJsonObject(final String body) throws Exception {
+    void fetchExcept_shouldReturnEmpty_whenBodyIsEmptyJsonObject(final String body) throws Exception {
         when(transport.execute(any())).thenReturn(ok(body));
 
         final Optional<TestUser> user =
-                caller.fetchUnless(api.get(INTERACTION_LIMITS), TestUser.class, HttpStatus.NO_CONTENT);
+                caller.fetchExcept(api.get(INTERACTION_LIMITS), TestUser.class, HttpStatus.NO_CONTENT);
 
         assertThat(user).isEmpty();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"{\"a\":1}", "[]", "{ }x", "{{}}", "null", "   ", "{"})
-    void fetchUnless_shouldNotTreatBodyAsEmpty_whenJsonIsNotAnEmptyObject(final String body) throws Exception {
+    void fetchExcept_shouldNotTreatBodyAsEmpty_whenJsonIsNotAnEmptyObject(final String body) throws Exception {
         when(transport.execute(any())).thenReturn(ok(body));
 
         Optional<TestUser> user = Optional.empty();
         Throwable thrown = null;
         try {
-            user = caller.fetchUnless(api.get(INTERACTION_LIMITS), TestUser.class, HttpStatus.NO_CONTENT);
+            user = caller.fetchExcept(api.get(INTERACTION_LIMITS), TestUser.class, HttpStatus.NO_CONTENT);
         } catch (final RuntimeException ex) {
             thrown = ex;
         }
@@ -529,39 +505,39 @@ class GitHubCallerTest {
     }
 
     @Test
-    void fetchUnless_shouldReturnEmpty_whenStatusMatchesRegardlessOfBody() throws Exception {
+    void fetchExcept_shouldReturnEmpty_whenStatusMatchesRegardlessOfBody() throws Exception {
         when(transport.execute(any())).thenReturn(response(HttpStatus.NO_CONTENT.code(), "{\"a\":1}"));
 
-        final Optional<TestUser> user = caller.fetchUnless(api.get(MERGES), TestUser.class, HttpStatus.NO_CONTENT);
+        final Optional<TestUser> user = caller.fetchExcept(api.get(MERGES), TestUser.class, HttpStatus.NO_CONTENT);
 
         assertThat(user).isEmpty();
     }
 
     @Test
-    void fetchUnless_shouldReturnEmpty_whenTypeReferenceBodyIsEmptyJsonObject() throws Exception {
+    void fetchExcept_shouldReturnEmpty_whenTypeReferenceBodyIsEmptyJsonObject() throws Exception {
         when(transport.execute(any())).thenReturn(ok("{}"));
 
-        final Optional<List<TestUser>> users = caller.fetchUnless(
+        final Optional<List<TestUser>> users = caller.fetchExcept(
                 api.get(INTERACTION_LIMITS), JsonTypes.listOf(TestUser.class), HttpStatus.NO_CONTENT);
 
         assertThat(users).isEmpty();
     }
 
     @Test
-    void fetchUnless_shouldReturnEmpty_whenBodyIsEmptyJsonObjectWithInnerWhitespace() throws Exception {
+    void fetchExcept_shouldReturnEmpty_whenBodyIsEmptyJsonObjectWithInnerWhitespace() throws Exception {
         when(transport.execute(any())).thenReturn(ok("{ }"));
 
         final Optional<TestUser> user =
-                caller.fetchUnless(api.get(INTERACTION_LIMITS), TestUser.class, HttpStatus.NO_CONTENT);
+                caller.fetchExcept(api.get(INTERACTION_LIMITS), TestUser.class, HttpStatus.NO_CONTENT);
 
         assertThat(user).isEmpty();
     }
 
     @Test
-    void fetchUnless_shouldDecodeTypeReference_whenBodyPresent() throws Exception {
+    void fetchExcept_shouldDecodeTypeReference_whenBodyPresent() throws Exception {
         when(transport.execute(any())).thenReturn(ok(json("users-octocat.json")));
 
-        final Optional<List<TestUser>> users = caller.fetchUnless(
+        final Optional<List<TestUser>> users = caller.fetchExcept(
                 api.get(USERS), JsonTypes.listOf(TestUser.class), HttpStatus.ACCEPTED, HttpStatus.NO_CONTENT);
 
         assertThat(users).contains(List.of(TestUser.OCTOCAT));
@@ -576,7 +552,7 @@ class GitHubCallerTest {
         try (final GitHubClient client = TestGitHubClients.raw(
                 transport, TestClients.configurationBuilder(GITHUB_BASE).build(), TestClients.auth())) {
             final GitHubCaller spied = new GitHubCaller(client, codec);
-            exists = spied.isExisting(new TestApi(spied).get(REPOS_COLLABORATOR));
+            exists = spied.exists(new TestApi(spied).get(REPOS_COLLABORATOR));
         }
 
         assertThat(exists).isFalse();
@@ -587,7 +563,7 @@ class GitHubCallerTest {
     void isExisting_shouldReturnTrue_whenNoContent() throws Exception {
         when(transport.execute(any())).thenReturn(response(HttpStatus.NO_CONTENT.code(), null));
 
-        assertThat(caller.isExisting(api.get(REPOS_COLLABORATOR))).isTrue();
+        assertThat(caller.exists(api.get(REPOS_COLLABORATOR))).isTrue();
     }
 
     @Test
@@ -598,7 +574,7 @@ class GitHubCallerTest {
                         Map.of(LOCATION, List.of("https://api.github.com/elsewhere")),
                         HttpBody.absent()));
 
-        final Throwable thrown = catchThrowable(() -> caller.isExisting(api.get(MOVED)));
+        final Throwable thrown = catchThrowable(() -> caller.exists(api.get(MOVED)));
 
         verify(transport, times(1)).execute(any());
         assertThat(thrown).isInstanceOf(GitHubApiException.class);
@@ -615,7 +591,7 @@ class GitHubCallerTest {
                 .thenReturn(response(HttpStatus.OK.code(), "{\"ok\":true}"));
 
         final HttpCall call = api.get(MOVED);
-        caller.isExisting(call);
+        caller.exists(call);
         final JsonNode node = caller.fetch(call, JsonNode.class);
 
         verify(transport, times(3)).execute(any());
@@ -626,7 +602,7 @@ class GitHubCallerTest {
     void isExisting_shouldThrow_whenServerError() throws Exception {
         when(transport.execute(any())).thenReturn(response(HttpStatus.INTERNAL_SERVER_ERROR.code(), "oops"));
 
-        final Throwable thrown = catchThrowable(() -> caller.isExisting(api.get(REPOS_COLLABORATOR)));
+        final Throwable thrown = catchThrowable(() -> caller.exists(api.get(REPOS_COLLABORATOR)));
 
         assertThat(thrown).isInstanceOf(GitHubApiException.class);
     }
@@ -746,20 +722,20 @@ class GitHubCallerTest {
     }
 
     @Test
-    void fetchUnless_shouldDecodeClass_whenBodyPresentAndStatusNotListed() throws Exception {
+    void fetchExcept_shouldDecodeClass_whenBodyPresentAndStatusNotListed() throws Exception {
         when(transport.execute(any())).thenReturn(ok(json("public-user-octocat.json")));
 
         final Optional<TestUser> user =
-                caller.fetchUnless(api.get(USERS_OCTOCAT), TestUser.class, HttpStatus.NO_CONTENT);
+                caller.fetchExcept(api.get(USERS_OCTOCAT), TestUser.class, HttpStatus.NO_CONTENT);
 
         assertThat(user).contains(TestUser.OCTOCAT);
     }
 
     @Test
-    void fetchOrEmpty_shouldReturnValue_whenOk() throws Exception {
+    void find_shouldReturnValue_whenOk() throws Exception {
         when(transport.execute(any())).thenReturn(ok(json("public-user-octocat.json")));
 
-        final Optional<TestUser> user = caller.fetchOrEmpty(api.get(USERS_OCTOCAT), TestUser.class);
+        final Optional<TestUser> user = caller.find(api.get(USERS_OCTOCAT), TestUser.class);
 
         assertThat(user).contains(TestUser.OCTOCAT);
     }
@@ -779,17 +755,17 @@ class GitHubCallerTest {
     }
 
     @Test
-    void fetchUnless_shouldThrow_whenStatusesNull() {
+    void fetchExcept_shouldThrow_whenStatusesNull() {
         final Throwable thrown =
-                catchThrowable(() -> caller.fetchUnless(api.get(USER), TestUser.class, (HttpStatus[]) null));
+                catchThrowable(() -> caller.fetchExcept(api.get(USER), TestUser.class, (HttpStatus[]) null));
 
         assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("statuses");
     }
 
     @Test
-    void fetchUnless_shouldThrow_whenStatusElementNull() {
+    void fetchExcept_shouldThrow_whenStatusElementNull() {
         final Throwable thrown =
-                catchThrowable(() -> caller.fetchUnless(api.get(USER), TestUser.class, HttpStatus.NO_CONTENT, null));
+                catchThrowable(() -> caller.fetchExcept(api.get(USER), TestUser.class, HttpStatus.NO_CONTENT, null));
 
         assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("status");
     }
@@ -803,36 +779,36 @@ class GitHubCallerTest {
     }
 
     @Test
-    void fetchUnless_shouldReturnEmpty_whenBodyAbsentAndStatusNotListed() throws Exception {
+    void fetchExcept_shouldReturnEmpty_whenBodyAbsentAndStatusNotListed() throws Exception {
         when(transport.execute(any())).thenReturn(okResponse());
 
-        final Optional<TestUser> user = caller.fetchUnless(api.get(USER), TestUser.class, HttpStatus.NO_CONTENT);
+        final Optional<TestUser> user = caller.fetchExcept(api.get(USER), TestUser.class, HttpStatus.NO_CONTENT);
 
         assertThat(user).isEmpty();
     }
 
     @Test
-    void fetchUnless_shouldReturnEmpty_whenTypeReferenceBodyAbsentAndStatusNotListed() throws Exception {
+    void fetchExcept_shouldReturnEmpty_whenTypeReferenceBodyAbsentAndStatusNotListed() throws Exception {
         when(transport.execute(any())).thenReturn(okResponse());
 
         final Optional<List<TestUser>> users =
-                caller.fetchUnless(api.get(USER), JsonTypes.listOf(TestUser.class), HttpStatus.NO_CONTENT);
+                caller.fetchExcept(api.get(USER), JsonTypes.listOf(TestUser.class), HttpStatus.NO_CONTENT);
 
         assertThat(users).isEmpty();
     }
 
     @Test
-    void fetchUnless_shouldThrow_whenTypeNull() {
+    void fetchExcept_shouldThrow_whenTypeNull() {
         final Throwable thrown =
-                catchThrowable(() -> caller.fetchUnless(api.get(USER), (Class<TestUser>) null, HttpStatus.NO_CONTENT));
+                catchThrowable(() -> caller.fetchExcept(api.get(USER), (Class<TestUser>) null, HttpStatus.NO_CONTENT));
 
         assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("type");
     }
 
     @Test
-    void fetchUnless_shouldThrow_whenTypeReferenceNull() {
+    void fetchExcept_shouldThrow_whenTypeReferenceNull() {
         final Throwable thrown = catchThrowable(
-                () -> caller.fetchUnless(api.get(USER), (JsonType<List<TestUser>>) null, HttpStatus.NO_CONTENT));
+                () -> caller.fetchExcept(api.get(USER), (JsonType<List<TestUser>>) null, HttpStatus.NO_CONTENT));
 
         assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("type");
     }

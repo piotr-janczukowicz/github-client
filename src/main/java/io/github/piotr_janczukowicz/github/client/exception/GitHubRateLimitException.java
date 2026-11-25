@@ -26,7 +26,7 @@ import org.jspecify.annotations.Nullable;
  * <p>The client may have waited out earlier rejections before this one; this exception is the last. When the retry
  * layer's coordination gate refused to send the request because an earlier response set a limit that is still in force,
  * the response behind this exception is that earlier rejection, without a {@code Date} and with {@code Retry-After} set
- * to the time left; no request reached GitHub. {@link #isClientSideBlock()} tells these two cases apart.
+ * to the time left; no request reached GitHub. {@link #isBlockedLocally()} tells these two cases apart.
  *
  * <p>{@link #retryAt()} is the instant at which GitHub's documentation allows the next request, as computed by
  * {@link GitHubRateLimitInfo#retryAt()}. It is the minimum: a caller that retries should add a margin.
@@ -100,7 +100,7 @@ public final class GitHubRateLimitException extends GitHubApiException {
      * @return {@code true} when the response behind this exception was replayed by the client, {@code false} when
      *     GitHub sent it
      */
-    public boolean isClientSideBlock() {
+    public boolean isBlockedLocally() {
         return RateLimitGateHeaders.isPresent(headers());
     }
 

@@ -18,11 +18,11 @@ import io.github.piotr_janczukowicz.github.client.TestGitHubClients;
 import io.github.piotr_janczukowicz.github.client.exception.GitHubNotFoundException;
 import io.github.piotr_janczukowicz.github.client.exception.GitHubUnauthorizedException;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
-import io.github.piotr_janczukowicz.http.client.HttpClientConfiguration;
 import io.github.piotr_janczukowicz.http.client.authentication.Authentication;
 import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProvider;
 import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProviders;
 import io.github.piotr_janczukowicz.http.transport.HttpTransports;
+import io.github.piotr_janczukowicz.test.TestClients;
 import io.github.piotr_janczukowicz.test.http.StubHttpServer;
 import io.github.piotr_janczukowicz.testsupport.IntegrationTest;
 import io.github.piotr_janczukowicz.testsupport.MutableClock;
@@ -113,7 +113,7 @@ class GitHubInstallationAuthenticationProviderIntegrationTest {
 
         GitHubInstallationAuthenticationProvider build() {
             return TestInstallationAuths.create(
-                    HttpTransports.okHttp(), HttpClientConfiguration.of(HTTP.baseUri()), configuration.build(), clock);
+                    HttpTransports.create(), TestClients.configuration(HTTP.baseUri()), configuration.build(), clock);
         }
     }
 
@@ -167,7 +167,7 @@ class GitHubInstallationAuthenticationProviderIntegrationTest {
     }
 
     @Test
-    void isRenewableAfterRejection_shouldDropOnlyThatToken() {
+    void canRenew_shouldDropOnlyThatToken() {
         HTTP.stub(
                 POST,
                 TOKEN_PATH,
@@ -177,14 +177,13 @@ class GitHubInstallationAuthenticationProviderIntegrationTest {
         try (GitHubInstallationAuthenticationProvider auth = auth(Clock.fixed(NOW, ZoneOffset.UTC))
                 .minRenewInterval(Duration.ZERO)
                 .build()) {
-            final boolean unknownRenewable =
-                    auth.isRenewableAfterRejection(Authentication.ofBearer("nothing_cached_yet"));
+            final boolean unknownRenewable = auth.canRenew(Authentication.ofBearer("nothing_cached_yet"));
             final String first = auth.authentication().orElseThrow().value();
-            final boolean otherRenewable = auth.isRenewableAfterRejection(Authentication.ofBearer("some_other_token"));
+            final boolean otherRenewable = auth.canRenew(Authentication.ofBearer("some_other_token"));
             final String afterOther = auth.authentication().orElseThrow().value();
-            final boolean staleRenewable = auth.isRenewableAfterRejection(Authentication.ofBearer(first));
+            final boolean staleRenewable = auth.canRenew(Authentication.ofBearer(first));
             final String afterStale = auth.authentication().orElseThrow().value();
-            final boolean repeatRenewable = auth.isRenewableAfterRejection(Authentication.ofBearer(first));
+            final boolean repeatRenewable = auth.canRenew(Authentication.ofBearer(first));
             final String afterRepeat = auth.authentication().orElseThrow().value();
 
             assertSoftly(softly -> {
@@ -496,7 +495,7 @@ class GitHubInstallationAuthenticationProviderIntegrationTest {
     }
 
     private static GitHubClient githubClient(final AuthenticationProvider auth) {
-        return TestGitHubClients.raw(HttpTransports.okHttp(), HttpClientConfiguration.of(HTTP.baseUri()), auth);
+        return TestGitHubClients.raw(HttpTransports.create(), TestClients.configuration(HTTP.baseUri()), auth);
     }
 
     @Test

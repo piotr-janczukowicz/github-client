@@ -26,7 +26,7 @@ public record GitHubNoneRequest() implements GitHubPageRequest {
      * @param query mutable query map
      */
     @Override
-    public void putQueryParameters(final Map<String, String> query) {
+    public void addQuery(final Map<String, String> query) {
         // no query params
     }
 }
