@@ -21,7 +21,7 @@ class GitHubPageRequestKindValidatorsTest {
     void requireAllowedPageRequestKind_shouldReturn_whenKindAllowed(
             final GitHubPageRequest request, final Set<GitHubPageRequestKind> allowed) {
         final Throwable thrown =
-                catchThrowable(() -> GitHubPageRequestKindValidators.requireAllowedPageRequestKind(request, allowed));
+                catchThrowable(() -> GitHubPageRequestKindValidators.requireSupported(request, allowed));
 
         assertThat(thrown).isNull();
     }
@@ -30,7 +30,7 @@ class GitHubPageRequestKindValidatorsTest {
     @MethodSource("noneAlwaysAllowed")
     void requireAllowedPageRequestKind_shouldReturn_whenGitHubNoneRequest(final Set<GitHubPageRequestKind> allowed) {
         final Throwable thrown = catchThrowable(
-                () -> GitHubPageRequestKindValidators.requireAllowedPageRequestKind(GitHubPageRequest.none(), allowed));
+                () -> GitHubPageRequestKindValidators.requireSupported(GitHubPageRequest.none(), allowed));
 
         assertThat(thrown).isNull();
     }
@@ -40,7 +40,7 @@ class GitHubPageRequestKindValidatorsTest {
     void requireAllowedPageRequestKind_shouldThrow_whenKindNotAllowed(
             final GitHubPageRequest request, final Set<GitHubPageRequestKind> allowed, final String actualLabel) {
         final Throwable thrown =
-                catchThrowable(() -> GitHubPageRequestKindValidators.requireAllowedPageRequestKind(request, allowed));
+                catchThrowable(() -> GitHubPageRequestKindValidators.requireSupported(request, allowed));
 
         assertThat(thrown)
                 .isInstanceOf(IllegalArgumentException.class)
@@ -52,8 +52,8 @@ class GitHubPageRequestKindValidatorsTest {
     void requireAllowedPageRequestKind_shouldFormatCustomAllowedSet_whenNotPredefinedConstant() {
         final Set<GitHubPageRequestKind> allowed = EnumSet.of(GitHubPageRequestKind.PAGE, GitHubPageRequestKind.SINCE);
 
-        final Throwable thrown = catchThrowable(() ->
-                GitHubPageRequestKindValidators.requireAllowedPageRequestKind(GitHubPageRequest.byCursor(), allowed));
+        final Throwable thrown = catchThrowable(
+                () -> GitHubPageRequestKindValidators.requireSupported(GitHubPageRequest.byCursor(), allowed));
 
         assertThat(thrown)
                 .isInstanceOf(IllegalArgumentException.class)
@@ -63,7 +63,7 @@ class GitHubPageRequestKindValidatorsTest {
 
     @Test
     void requireAllowedPageRequestKind_shouldFormatPageOrCursorLabel_whenPredefinedConstant() {
-        final Throwable thrown = catchThrowable(() -> GitHubPageRequestKindValidators.requireAllowedPageRequestKind(
+        final Throwable thrown = catchThrowable(() -> GitHubPageRequestKindValidators.requireSupported(
                 GitHubPageRequest.bySince(), GitHubPageRequestKindValidators.PAGE_OR_CURSOR));
 
         assertThat(thrown)
@@ -82,7 +82,7 @@ class GitHubPageRequestKindValidatorsTest {
 
     @Test
     void requireAllowedPageRequestKind_shouldFormatDeliveryCursorLabel_whenPredefinedConstant() {
-        final Throwable thrown = catchThrowable(() -> GitHubPageRequestKindValidators.requireAllowedPageRequestKind(
+        final Throwable thrown = catchThrowable(() -> GitHubPageRequestKindValidators.requireSupported(
                 GitHubPageRequest.byPage(), GitHubPageRequestKindValidators.DELIVERY_CURSOR));
 
         assertThat(thrown)
@@ -93,7 +93,7 @@ class GitHubPageRequestKindValidatorsTest {
 
     @Test
     void requireNoExplicitPerPage_shouldThrow_whenExplicitPerPage() {
-        final Throwable thrown = catchThrowable(() -> GitHubPageRequestKindValidators.requireNoExplicitPerPage(
+        final Throwable thrown = catchThrowable(() -> GitHubPageRequestKindValidators.requireDefaultPerPage(
                 GitHubSinceRequest.of(1L, 30), GitHubPageRequestKindValidators.SINCE));
 
         assertThat(thrown)
@@ -104,7 +104,7 @@ class GitHubPageRequestKindValidatorsTest {
 
     @Test
     void requireNoExplicitPerPage_shouldReturn_whenSinceWithoutPerPage() {
-        final Throwable thrown = catchThrowable(() -> GitHubPageRequestKindValidators.requireNoExplicitPerPage(
+        final Throwable thrown = catchThrowable(() -> GitHubPageRequestKindValidators.requireDefaultPerPage(
                 GitHubSinceRequest.of(1L), GitHubPageRequestKindValidators.SINCE));
 
         assertThat(thrown).isNull();
@@ -112,7 +112,7 @@ class GitHubPageRequestKindValidatorsTest {
 
     @Test
     void requireNoExplicitPerPage_shouldReturn_whenGitHubNoneRequest() {
-        final Throwable thrown = catchThrowable(() -> GitHubPageRequestKindValidators.requireNoExplicitPerPage(
+        final Throwable thrown = catchThrowable(() -> GitHubPageRequestKindValidators.requireDefaultPerPage(
                 GitHubPageRequest.none(), GitHubPageRequestKindValidators.SINCE));
 
         assertThat(thrown).isNull();
@@ -165,7 +165,7 @@ class GitHubPageRequestKindValidatorsTest {
 
     @Test
     void requireAllowedPageRequestKind_shouldFormatStartIndexLabel_whenPredefinedConstant() {
-        final Throwable thrown = catchThrowable(() -> GitHubPageRequestKindValidators.requireAllowedPageRequestKind(
+        final Throwable thrown = catchThrowable(() -> GitHubPageRequestKindValidators.requireSupported(
                 GitHubPageRequest.byCursor(), GitHubPageRequestKindValidators.START_INDEX));
 
         assertThat(thrown)
@@ -177,12 +177,12 @@ class GitHubPageRequestKindValidatorsTest {
     private static Stream<Arguments> nullRequireArgs() {
         return Stream.of(
                 Arguments.of(
-                        (RequireCall) () -> GitHubPageRequestKindValidators.requireAllowedPageRequestKind(
+                        (RequireCall) () -> GitHubPageRequestKindValidators.requireSupported(
                                 null, GitHubPageRequestKindValidators.PAGE),
                         "request"),
                 Arguments.of(
-                        (RequireCall) () -> GitHubPageRequestKindValidators.requireAllowedPageRequestKind(
-                                GitHubPageRequest.none(), null),
+                        (RequireCall)
+                                () -> GitHubPageRequestKindValidators.requireSupported(GitHubPageRequest.none(), null),
                         "allowed"));
     }
 

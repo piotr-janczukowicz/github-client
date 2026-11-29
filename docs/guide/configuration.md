@@ -35,7 +35,7 @@ GitHubClient server = GitHubClients.create(
         AuthenticationProviders.bearer(token),
         "my-app/1.0",
         GitHubClientConfiguration.builder()
-                .configuration(HttpClientConfiguration.of(URI.create("https://HOST/api/v3/")))
+                .baseUri(URI.create("https://HOST/api/v3/"))
                 .flavor(GitHubFlavor.GHES)
                 .ghesVersion(new GhesVersion(3, 22))
                 .transport(HttpTransportConfiguration.builder().maxConcurrentRequests(8).build())

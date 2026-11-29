@@ -1,6 +1,6 @@
 package io.github.piotr_janczukowicz.github.client;
 
-import static io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKindValidators.requireAllowedPageRequestKind;
+import static io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKindValidators.requireSupported;
 import static io.github.piotr_janczukowicz.util.ValidationUtils.requireNonNull;
 
 import io.github.piotr_janczukowicz.github.client.internal.GitHubApiBase;
@@ -18,20 +18,23 @@ import io.github.piotr_janczukowicz.http.HttpHeaderNames;
 import io.github.piotr_janczukowicz.http.HttpMethod;
 import io.github.piotr_janczukowicz.http.client.AbstractHttpCaller;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
+import io.github.piotr_janczukowicz.http.uri.HttpUris;
 import io.github.piotr_janczukowicz.json.JsonCodec;
 import io.github.piotr_janczukowicz.json.JsonType;
 import io.github.piotr_janczukowicz.pagination.PaginationConfiguration;
 import java.io.IOException;
+import java.net.URI;
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 
 /**
  * Executes {@link HttpCall}s against the GitHub REST API. The generic operations, such as {@code fetch},
- * {@code fetchUnless} and {@code fetchWhenReady}, are on {@link AbstractHttpCaller}; this class adds what needs
- * GitHub's pagination: binding page parameters to a call and starting a page walk.
+ * {@code fetchExcept} and {@code awaitFetch}, are on {@link AbstractHttpCaller}; this class adds what needs GitHub's
+ * pagination: binding page parameters to a call and starting a page walk.
  *
  * <p>A caller holds only its client and codec, both fixed at construction, so it is safe to share between threads when
  * the client is. A page walk it starts is not: see {@link io.github.piotr_janczukowicz.github.pagination.GitHubPage}.
@@ -109,6 +112,26 @@ public final class GitHubCaller extends AbstractHttpCaller {
     }
 
     /**
+     * {@code call}, a call to an API path, aimed at the uploads origin of this caller's client instead:
+     * {@code uploads.github.com} for github.com, {@code uploads.SUBDOMAIN.ghe.com} for a data-residency host, the
+     * {@code /api/uploads/} path for a GitHub Enterprise Server host, or the uploads base set in the client's
+     * configuration. Method, query, headers and body stay as they are.
+     *
+     * @param call call whose path is relative to the API base
+     * @return the same call aimed at the uploads origin
+     * @throws NullPointerException if {@code call} is {@code null}
+     * @throws IllegalArgumentException if {@code call} targets an absolute URI
+     * @throws UnsupportedOperationException if the client's base has no known uploads origin
+     */
+    public HttpCall uploadCall(final HttpCall call) {
+        requireNonNull(call, "call");
+        final URI uploads = client.uploadsUri()
+                .orElseThrow(() -> new UnsupportedOperationException("the API base has no known uploads origin"));
+        final URI target = HttpUris.resolveApiPath(uploads, call.requirePath(), Map.of());
+        return new HttpCall(call.method(), new HttpCall.AbsoluteUri(target), call.query(), call.headers(), call.body());
+    }
+
+    /**
      * {@code call} with the pagination query parameters of {@code request}, after checking {@code kinds}.
      *
      * @param call call to extend
@@ -121,10 +144,10 @@ public final class GitHubCaller extends AbstractHttpCaller {
     public HttpCall pageParameters(
             final HttpCall call, final GitHubPageRequest request, final Set<GitHubPageRequestKind> kinds) {
         requireNonNull(call, "call");
-        requireAllowedPageRequestKind(request, kinds);
+        requireSupported(request, kinds);
         final PaginationConfiguration pagination = client.pagination();
         return call.withQueryValues(GitHubPageQueries.queryValues(
-                request, call.query(), GitHubPageQueries.boundPerPage(request, pagination), true));
+                request, call.query(), GitHubPageQueries.effectivePerPage(request, pagination), true));
     }
 
     /**

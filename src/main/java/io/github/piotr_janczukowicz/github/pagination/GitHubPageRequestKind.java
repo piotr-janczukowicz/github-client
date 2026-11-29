@@ -2,28 +2,16 @@ package io.github.piotr_janczukowicz.github.pagination;
 
 import static io.github.piotr_janczukowicz.util.ValidationUtils.requireNonNull;
 
-/** Kind of {@link GitHubPageRequest} an endpoint may accept. */
 public enum GitHubPageRequestKind {
-
     /**
      * {@link GitHubNoneRequest} — no pagination query parameters; always accepted by
-     * {@link GitHubPageRequestKindValidators#requireAllowedPageRequestKind(GitHubPageRequest, java.util.Set)}.
+     * {@link GitHubPageRequestKindValidators#requireSupported(GitHubPageRequest, java.util.Set)}.
      */
     NONE,
-
-    /** {@link GitHubPageNumberRequest} — numbered {@code page} / {@code per_page}. */
     PAGE,
-
-    /** {@link GitHubSinceRequest} — id-based {@code since} / {@code per_page}. */
     SINCE,
-
-    /** {@link GitHubCursorRequest} — {@code before} / {@code after} cursors. */
     CURSOR,
-
-    /** {@link GitHubDeliveryCursorRequest} — webhook delivery {@code cursor} / {@code per_page}. */
     DELIVERY_CURSOR,
-
-    /** {@link GitHubStartIndexRequest} — 1-based {@code startIndex} / {@code count}, next page from the body. */
     START_INDEX;
 
     /**

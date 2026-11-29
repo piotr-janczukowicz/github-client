@@ -2,7 +2,6 @@ package io.github.piotr_janczukowicz.github.client;
 
 import static io.github.piotr_janczukowicz.github.GitHubHeaders.REQUEST_ID;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -52,21 +51,14 @@ class GitHubClientCallObserverTest {
         });
     }
 
-    @Test
-    void callObserver_shouldThrow_whenNull() {
-        final DefaultGitHubClient.Builder builder = builder();
-
-        final Throwable thrown = catchThrowable(() -> builder.callObserver(null));
-
-        assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("observer");
-    }
-
     private GitHubClient client() {
-        return builder().callObserver(events::add).build();
-    }
-
-    private DefaultGitHubClient.Builder builder() {
-        return DefaultGitHubClient.builder(transport, TestClients.configuration(BASE), TestClients.auth())
-                .userAgent(TestClients.USER_AGENT);
+        return DefaultGitHubClient.builder(
+                        transport,
+                        TestClients.configurationBuilder(BASE)
+                                .callObserver(events::add)
+                                .build(),
+                        TestClients.auth())
+                .userAgent(TestClients.USER_AGENT)
+                .build();
     }
 }

@@ -5,7 +5,6 @@ import static io.github.piotr_janczukowicz.util.ValidationUtils.requireNonNull;
 import io.github.piotr_janczukowicz.github.client.internal.ClientStacks;
 import io.github.piotr_janczukowicz.github.client.internal.DefaultGitHubClient;
 import io.github.piotr_janczukowicz.http.HttpUserAgents;
-import io.github.piotr_janczukowicz.http.client.HttpClientConfiguration;
 import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProvider;
 import io.github.piotr_janczukowicz.http.transport.ConditionalCachingHttpTransport;
 import io.github.piotr_janczukowicz.http.transport.HttpTransport;
@@ -19,10 +18,10 @@ import io.github.piotr_janczukowicz.http.transport.RetryingHttpTransport;
  *
  * <ol>
  *   <li>conditional cache: keeps the 200 responses to GET requests that carry an {@code ETag} or a
- *       {@code Last-Modified} header, within {@link GitHubClientConfiguration#conditionalCacheMaxEntries()} responses
- *       and {@link GitHubClientConfiguration#conditionalCacheMaxBytes()} bytes of bodies, and answers a repeated GET
- *       from memory when GitHub replies 304 (see {@link ConditionalCachingHttpTransport}); it is outermost, so that
- *       every 304 still passes the layers below, which record its rate-limit headers and may hold back the next call;
+ *       {@code Last-Modified} header, within the {@link GitHubClientConfiguration#conditionalCache()} limits on the
+ *       number of responses and the size of their bodies, and answers a repeated GET from memory when GitHub replies
+ *       304 (see {@link ConditionalCachingHttpTransport}); it is outermost, so that every 304 still passes the layers
+ *       below, which record its rate-limit headers and may hold back the next call;
  *   <li>retry: retries failed attempts, and waits out GitHub's primary and secondary rate limits as GitHub's
  *       documentation requires (see {@link GitHubClient}); it also holds back the other calls of the same credential
  *       while a limit lasts, including after a successful response that used up the quota;
@@ -78,26 +77,6 @@ public final class GitHubClients {
     }
 
     /**
-     * Client for {@code configuration} with the other default configuration.
-     *
-     * @param auth source of the bearer token, read on every request
-     * @param userAgent application name sent as {@code User-Agent}; GitHub requires one, and it must be visible ASCII
-     * @param configuration base URI, extra default headers and pagination
-     * @return client that owns its transport; close it when done
-     * @throws NullPointerException if an argument is {@code null}
-     * @throws IllegalArgumentException if {@code userAgent} is blank or has characters other than visible ASCII
-     */
-    public static GitHubClient create(
-            final AuthenticationProvider auth, final String userAgent, final HttpClientConfiguration configuration) {
-        return create(
-                auth,
-                userAgent,
-                GitHubClientConfiguration.builder()
-                        .configuration(requireNonNull(configuration, CONFIGURATION_PARAMETER))
-                        .build());
-    }
-
-    /**
      * Client with the given configuration. Every argument is checked before the transport is created, so a bad one
      * leaves nothing to close.
      *
@@ -114,7 +93,7 @@ public final class GitHubClients {
         requireNonNull(auth, "auth");
         HttpUserAgents.requireValid(userAgent);
         requireNonNull(configuration, CONFIGURATION_PARAMETER);
-        final HttpTransport okHttp = HttpTransports.okHttp(configuration.transport());
+        final HttpTransport okHttp = HttpTransports.create(configuration.transport());
         return ClientStacks.assemble(
                         okHttp,
                         auth,
@@ -148,15 +127,10 @@ public final class GitHubClients {
         requireNonNull(auth, "auth");
         HttpUserAgents.requireValid(userAgent);
         requireNonNull(configuration, CONFIGURATION_PARAMETER);
-        final HttpTransport base = HttpTransports.okHttp(configuration.transport());
+        final HttpTransport base = HttpTransports.create(configuration.transport());
         try {
-            return ClientStacks.configured(
-                            DefaultGitHubClient.builder(
-                                    ClientStacks.retrying(base, configuration.retry()),
-                                    configuration.configuration(),
-                                    auth),
-                            userAgent,
-                            configuration)
+            return DefaultGitHubClient.builder(ClientStacks.retrying(base, configuration.retry()), configuration, auth)
+                    .userAgent(userAgent)
                     .build();
         } catch (final RuntimeException rejected) {
             // The builder refused an argument, so no client owns the stack yet, and it is released here.

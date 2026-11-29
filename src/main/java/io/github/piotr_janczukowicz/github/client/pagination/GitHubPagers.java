@@ -101,7 +101,11 @@ public final class GitHubPagers {
         requireNonNull(target, "target");
         requireNonNull(request, "request");
         requireNonNull(spec, "spec");
-        GitHubPageRequestKindValidators.requireAllowedPageRequestKind(request, spec.allowedKinds());
+        GitHubPageRequestKindValidators.requireSupported(request, spec.allowedKinds());
+        final GitHubListSpec.SearchDecoder<T> searchDecoder = spec.searchDecoder();
+        if (searchDecoder != null) {
+            return startSearch(executor, pagination, target, request, searchDecoder.bind(DEFAULT_JSON));
+        }
         final GitHubPageDecoder<T> decoder = spec.bindDecoder(DEFAULT_JSON);
         final Paging paging = new Paging(spec.sendPerPage(), spec.maxPerPage());
         final Shape<T> shape = new Shape<>(
@@ -147,7 +151,7 @@ public final class GitHubPagers {
         requireNonNull(target, "target");
         requireNonNull(request, "request");
         requireNonNull(decoder, "decoder");
-        GitHubPageRequestKindValidators.requireAllowedPageRequestKind(request, GitHubPageRequestKindValidators.PAGE);
+        GitHubPageRequestKindValidators.requireSupported(request, GitHubPageRequestKindValidators.PAGE);
         final Paging paging = new Paging(true, PaginationConfiguration.MAX_PER_PAGE);
         final Shape<T> shape =
                 new Shape<>(response -> new SearchPage<>(requireNonNull(decoder.decode(response), "envelope")), true);
@@ -162,10 +166,8 @@ public final class GitHubPagers {
         return spec.allowedKinds().equals(GitHubPageRequestKindValidators.START_INDEX);
     }
 
-    /** How {@code per_page} is sent for one walk. */
     private record Paging(boolean isPerPageSent, int maxPerPage) {}
 
-    /** The decoded body of one HTTP page, which knows how to become the {@link GitHubPage} it belongs to. */
     private sealed interface DecodedPage<T> permits ListPage, SearchPage {
 
         List<T> items();
@@ -220,7 +222,6 @@ public final class GitHubPagers {
         }
     }
 
-    /** Mutable walk state. Not thread-safe: confined to the one thread that walks the pages. */
     private static final class Session<T> {
 
         private final HttpClientExecutor http;
@@ -252,9 +253,9 @@ public final class GitHubPagers {
             this.baseQuery = HttpUris.unmodifiableQueryValues(target.query());
             this.isPerPageSent = paging.isPerPageSent();
             if (!isPerPageSent) {
-                GitHubPageRequestKindValidators.requireNoExplicitPerPage(request, noPerPageAllowed(request));
+                GitHubPageRequestKindValidators.requireDefaultPerPage(request, noPerPageAllowed(request));
             }
-            this.perPage = GitHubPageQueries.boundPerPage(request, pagination, paging.maxPerPage());
+            this.perPage = GitHubPageQueries.effectivePerPage(request, pagination, paging.maxPerPage());
             this.initialPage = pageNumber(request);
             this.firstRequest = request;
             this.latestStartIndex = startIndexOf(request);

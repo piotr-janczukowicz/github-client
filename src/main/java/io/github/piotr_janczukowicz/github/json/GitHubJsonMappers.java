@@ -1,9 +1,6 @@
 package io.github.piotr_janczukowicz.github.json;
 
 import io.github.piotr_janczukowicz.json.jackson.JsonMappers;
-import java.util.List;
-import java.util.ServiceLoader;
-import tools.jackson.databind.JacksonModule;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -27,29 +24,19 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>An enum value this library does not know (GitHub adds values over time) decodes as {@code null} instead of failing
  * the whole response, so one new value does not break a page of otherwise valid items. The generated enums reject
- * unknown values in {@code fromWire}; Jackson turns that rejection into {@code null} only when reading. Building a
- * request payload with an enum constant or calling {@code fromWire} yourself is unaffected and still fails on an
- * invalid value. A property that is required (a record component that rejects {@code null}) still fails when its value
- * is unknown, except for the open-ended response enums that declare an {@code UNRECOGNIZED} constant: their
- * {@code fromWire} returns it, so the property stays non-null and the page survives.
+ * unknown values in {@code of}; Jackson turns that rejection into {@code null} only when reading. Building a request
+ * payload with an enum constant or calling {@code of} yourself is unaffected and still fails on an invalid value. A
+ * property that is required (a record component that rejects {@code null}) still fails when its value is unknown,
+ * except for the open-ended response enums that declare an {@code UNRECOGNIZED} constant: their {@code of} returns it,
+ * so the property stays non-null and the page survives.
  *
  * <p>A JSON object with the same key twice fails the decode instead of keeping one of the values: a discriminator read
  * from the first and a payload bound from the last could otherwise disagree. GitHub never sends duplicate keys.
- *
- * <p>An unknown discriminator value is different: where a deserializer picks the Java type from a {@code type} property
- * ({@code GitHubContentResultDeserializer}, {@code GitHubUserViewDeserializer},
- * {@code GitHubSecretScanningLocationDeserializer}, {@code GitHubProjectItemSimpleDeserializer}), a value that this
- * library does not know fails the decode instead of becoming {@code null}, because there is no type to build. The
- * library does not substitute placeholder data. The one exception is the event list: {@code GitHubEventDeserializer}
- * keeps the payload of an event type it does not know as a {@code GitHubUnknownEventPayload}, so one new event type
- * does not fail the page it is in.
  */
 final class GitHubJsonMappers {
 
-    private static final JsonMapper DEFAULTS = JsonMappers.snakeCase()
-            .addModule(GitHubCoreModule.create())
-            .addModules(serviceModules())
-            .build();
+    private static final JsonMapper DEFAULTS =
+            JsonMappers.snakeCase().addModule(GitHubCoreModule.create()).build();
 
     private GitHubJsonMappers() {
         throw new UnsupportedOperationException("Utility class");
@@ -62,9 +49,5 @@ final class GitHubJsonMappers {
      */
     static JsonMapper defaults() {
         return DEFAULTS;
-    }
-
-    private static List<JacksonModule> serviceModules() {
-        return JsonMappers.modulesOf(ServiceLoader.load(GitHubJsonModule.class), GitHubJsonModule::module);
     }
 }

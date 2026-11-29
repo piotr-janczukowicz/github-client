@@ -85,7 +85,7 @@ final class GitHubInstallationTokenCache {
         cached.updateAndGet(current -> current != null && current.value().equals(staleToken) ? null : current);
     }
 
-    boolean isRenewableAfterRejection(final String token) {
+    boolean canRenew(final String token) {
         final CachedToken current = cached.get();
         if (current == null || !current.value().equals(token)) {
             LOG.atDebug()
@@ -126,7 +126,6 @@ final class GitHubInstallationTokenCache {
                 toInterruptedIo(interrupted, "interrupted while waiting for a token"));
     }
 
-    /** Renews the token; the caller holds {@code refreshLock}. */
     private String renew() {
         final Instant now = clock.instant();
         final CachedToken latest = cached.get();

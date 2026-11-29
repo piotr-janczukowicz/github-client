@@ -11,29 +11,18 @@ import java.util.StringJoiner;
  * Checks that a {@link GitHubPageRequest} uses a pagination kind the endpoint supports.
  *
  * <p>{@link GitHubNoneRequest} always passes: it adds no pagination query parameters. Call
- * {@link #requireAllowedPageRequestKind(GitHubPageRequest, Set)} with {@link #PAGE}, {@link #SINCE}, {@link #CURSOR},
+ * {@link #requireSupported(GitHubPageRequest, Set)} with {@link #PAGE}, {@link #SINCE}, {@link #CURSOR},
  * {@link #PAGE_OR_CURSOR}, {@link #DELIVERY_CURSOR}, or {@link #START_INDEX} for the active style(s) the endpoint
  * accepts. Unsupported kinds throw {@link IllegalArgumentException}.
  */
 public final class GitHubPageRequestKindValidators {
 
-    /** Numbered {@code page} / {@code per_page} lists. */
     public static final Set<GitHubPageRequestKind> PAGE = unmodifiable(GitHubPageRequestKind.PAGE);
-
-    /** Id-based {@code since} / {@code per_page} lists. */
     public static final Set<GitHubPageRequestKind> SINCE = unmodifiable(GitHubPageRequestKind.SINCE);
-
-    /** Cursor {@code before} / {@code after} lists. */
     public static final Set<GitHubPageRequestKind> CURSOR = unmodifiable(GitHubPageRequestKind.CURSOR);
-
-    /** Webhook delivery {@code cursor} / {@code per_page} lists. */
     public static final Set<GitHubPageRequestKind> DELIVERY_CURSOR =
             unmodifiable(GitHubPageRequestKind.DELIVERY_CURSOR);
-
-    /** SCIM-style {@code startIndex} / {@code count} lists, whose next page is read from the body. */
     public static final Set<GitHubPageRequestKind> START_INDEX = unmodifiable(GitHubPageRequestKind.START_INDEX);
-
-    /** Lists that accept numbered {@code page} / {@code per_page} or cursor {@code before} / {@code after}. */
     public static final Set<GitHubPageRequestKind> PAGE_OR_CURSOR =
             unmodifiable(GitHubPageRequestKind.PAGE, GitHubPageRequestKind.CURSOR);
 
@@ -51,8 +40,7 @@ public final class GitHubPageRequestKindValidators {
      * @throws IllegalArgumentException if {@code request} is not {@link GitHubNoneRequest} and its kind is not in
      *     {@code allowed}
      */
-    public static void requireAllowedPageRequestKind(
-            final GitHubPageRequest request, final Set<GitHubPageRequestKind> allowed) {
+    public static void requireSupported(final GitHubPageRequest request, final Set<GitHubPageRequestKind> allowed) {
         requireNonNull(request, "request");
         requireNonNull(allowed, "allowed");
 
@@ -77,7 +65,7 @@ public final class GitHubPageRequestKindValidators {
      * @throws NullPointerException if {@code request} or {@code allowed} is {@code null}
      * @throws IllegalArgumentException if {@code request} sets {@code per_page}
      */
-    public static void requireNoExplicitPerPage(
+    public static void requireDefaultPerPage(
             final GitHubPageRequest request, final Set<GitHubPageRequestKind> allowed) {
         requireNonNull(request, "request");
         requireNonNull(allowed, "allowed");

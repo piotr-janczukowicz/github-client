@@ -11,13 +11,13 @@ import org.junit.jupiter.params.provider.Arguments;
 class GitHubIssueSearchTypeTest extends BaseWireEnumTest<GitHubIssueSearchType> {
 
     @Override
-    protected Function<@Nullable String, GitHubIssueSearchType> fromWire() {
-        return GitHubIssueSearchType::fromWire;
+    protected Function<@Nullable String, GitHubIssueSearchType> of() {
+        return GitHubIssueSearchType::of;
     }
 
     @Override
-    protected Function<GitHubIssueSearchType, String> wireValue() {
-        return GitHubIssueSearchType::wireValue;
+    protected Function<GitHubIssueSearchType, String> value() {
+        return GitHubIssueSearchType::value;
     }
 
     @Override

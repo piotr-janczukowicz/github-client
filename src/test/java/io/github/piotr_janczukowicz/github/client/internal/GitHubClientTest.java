@@ -6,11 +6,11 @@ import static io.github.piotr_janczukowicz.github.client.GitHubClientSupport.del
 import static io.github.piotr_janczukowicz.github.client.GitHubClientSupport.get;
 import static io.github.piotr_janczukowicz.github.client.GitHubClientSupport.getUri;
 import static io.github.piotr_janczukowicz.github.client.GitHubClientSupport.getWithoutFollowingRedirects;
+import static io.github.piotr_janczukowicz.github.client.GitHubClientSupport.location;
 import static io.github.piotr_janczukowicz.github.client.GitHubClientSupport.patch;
 import static io.github.piotr_janczukowicz.github.client.GitHubClientSupport.post;
 import static io.github.piotr_janczukowicz.github.client.GitHubClientSupport.postUri;
 import static io.github.piotr_janczukowicz.github.client.GitHubClientSupport.put;
-import static io.github.piotr_janczukowicz.github.client.GitHubClientSupport.redirectLocation;
 import static io.github.piotr_janczukowicz.http.HttpHeaderNames.ACCEPT;
 import static io.github.piotr_janczukowicz.http.HttpHeaderNames.AUTHORIZATION;
 import static io.github.piotr_janczukowicz.http.HttpHeaderNames.CONTENT_TYPE;
@@ -29,6 +29,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.piotr_janczukowicz.github.client.GitHubCaller;
 import io.github.piotr_janczukowicz.github.client.GitHubClient;
+import io.github.piotr_janczukowicz.github.client.GitHubClientConfiguration;
 import io.github.piotr_janczukowicz.github.client.GitHubFlavor;
 import io.github.piotr_janczukowicz.github.client.GitHubSsoHeaders;
 import io.github.piotr_janczukowicz.github.client.TestGitHubClients;
@@ -43,7 +44,6 @@ import io.github.piotr_janczukowicz.http.HttpRequest;
 import io.github.piotr_janczukowicz.http.HttpResponse;
 import io.github.piotr_janczukowicz.http.HttpStatus;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
-import io.github.piotr_janczukowicz.http.client.HttpClientConfiguration;
 import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProviders;
 import io.github.piotr_janczukowicz.http.transport.HttpTransport;
 import io.github.piotr_janczukowicz.http.transport.RetryConfiguration;
@@ -111,7 +111,7 @@ class GitHubClientTest {
     @Test
     void get_shouldApplyExtraHeaders_whenHttpHeadersProvided() throws IOException {
         when(transport.execute(any())).thenReturn(okResponse());
-        final HttpClientConfiguration config = TestClients.configurationBuilder(GITHUB_BASE)
+        final GitHubClientConfiguration config = TestClients.configurationBuilder(GITHUB_BASE)
                 .defaultHeaders(HttpHeaders.of("X-Custom", "from-headers"))
                 .build();
 
@@ -126,7 +126,7 @@ class GitHubClientTest {
     void get_shouldApplyOverlayHeaders_whenOverlayProvided() throws IOException {
         when(transport.execute(any())).thenReturn(okResponse());
 
-        final HttpClientConfiguration config =
+        final GitHubClientConfiguration config =
                 TestClients.configurationBuilder(GITHUB_BASE).build();
 
         try (final GitHubClient client = TestGitHubClients.raw(transport, config, TestClients.auth())) {
@@ -142,7 +142,7 @@ class GitHubClientTest {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.NOT_FOUND.code(), HttpHeaders.empty(), HttpBody.of(new byte[] {1})));
-        final HttpClientConfiguration config =
+        final GitHubClientConfiguration config =
                 TestClients.configurationBuilder(GITHUB_BASE).build();
 
         final HttpResponse response;
@@ -435,7 +435,7 @@ class GitHubClientTest {
     void get_shouldOverrideDefaultHeaders_whenExtraHeadersProvided() throws IOException {
         when(transport.execute(any())).thenReturn(okResponse());
 
-        final HttpClientConfiguration config = TestClients.configurationBuilder(GITHUB_BASE)
+        final GitHubClientConfiguration config = TestClients.configurationBuilder(GITHUB_BASE)
                 .defaultHeaders(HttpHeaders.of(Map.of(ACCEPT, "application/json", "X-Custom", "value")))
                 .build();
 
@@ -479,7 +479,7 @@ class GitHubClientTest {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.FOUND.code(),
-                        HttpHeaders.fromWire(Map.of(LOCATION, List.of("https://example.test/user"))),
+                        HttpHeaders.ofLists(Map.of(LOCATION, List.of("https://example.test/user"))),
                         HttpBody.absent()))
                 .thenReturn(okResponse());
 
@@ -502,7 +502,7 @@ class GitHubClientTest {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         status,
-                        HttpHeaders.fromWire(Map.of(LOCATION, List.of("https://api.github.com/user"))),
+                        HttpHeaders.ofLists(Map.of(LOCATION, List.of("https://api.github.com/user"))),
                         HttpBody.absent()))
                 .thenReturn(okResponse());
 
@@ -517,7 +517,7 @@ class GitHubClientTest {
 
     @Test
     void builder_shouldThrow_whenDefaultHeadersSetApiVersion() {
-        final HttpClientConfiguration config = TestClients.configurationBuilder(GITHUB_BASE)
+        final GitHubClientConfiguration config = TestClients.configurationBuilder(GITHUB_BASE)
                 .defaultHeaders(HttpHeaders.of("x-github-api-version", "2020-01-01"))
                 .build();
 
@@ -531,7 +531,7 @@ class GitHubClientTest {
 
     @Test
     void builder_shouldThrow_whenDefaultHeadersSetUserAgent() {
-        final HttpClientConfiguration config = TestClients.configurationBuilder(GITHUB_BASE)
+        final GitHubClientConfiguration config = TestClients.configurationBuilder(GITHUB_BASE)
                 .defaultHeaders(HttpHeaders.of("user-agent", "other/1.0"))
                 .build();
 
@@ -553,7 +553,7 @@ class GitHubClientTest {
                 "https://api.github.com/"
             })
     void builder_shouldBuild_whenBaseUriSchemeAndHostVary(final String baseUri) {
-        final HttpClientConfiguration config = TestClients.configuration(URI.create(baseUri));
+        final GitHubClientConfiguration config = TestClients.configuration(URI.create(baseUri));
 
         try (final GitHubClient client = TestGitHubClients.raw(transport, config, TestClients.auth())) {
             assertThat(client).isNotNull();
@@ -578,12 +578,12 @@ class GitHubClientTest {
 
     @Test
     void build_shouldBuild_whenPlainHttpIsAllowedExplicitly() {
-        try (final GitHubClient client = DefaultGitHubClient.builder(
-                        transport,
-                        TestClients.configuration(URI.create("http://api.example.test/")),
-                        TestClients.auth())
-                .userAgent(TestClients.USER_AGENT)
+        final GitHubClientConfiguration config = TestClients.configurationBuilder(
+                        URI.create("http://api.example.test/"))
                 .allowInsecureHttp(true)
+                .build();
+        try (final GitHubClient client = DefaultGitHubClient.builder(transport, config, TestClients.auth())
+                .userAgent(TestClients.USER_AGENT)
                 .build()) {
             assertThat(client).isNotNull();
         }
@@ -718,23 +718,15 @@ class GitHubClientTest {
         final PaginationConfiguration pagination =
                 PaginationConfiguration.builder().maxPages(2).perPage(30).build();
 
-        final GitHubClient client = DefaultGitHubClient.builder(transport, configuration(), TestClients.auth())
-                .userAgent(TestClients.USER_AGENT)
+        final GitHubClientConfiguration config = TestClients.configurationBuilder(GITHUB_BASE)
                 .pagination(pagination)
                 .build();
 
+        final GitHubClient client = DefaultGitHubClient.builder(transport, config, TestClients.auth())
+                .userAgent(TestClients.USER_AGENT)
+                .build();
+
         assertThat(client.pagination()).isSameAs(pagination);
-    }
-
-    @Test
-    void pagination_shouldThrow_whenBuilderPaginationNull() {
-        final DefaultGitHubClient.Builder builder = DefaultGitHubClient.builder(
-                        transport, configuration(), TestClients.auth())
-                .userAgent(TestClients.USER_AGENT);
-
-        final Throwable thrown = catchThrowable(() -> builder.pagination(null));
-
-        assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("pagination");
     }
 
     @Test
@@ -897,9 +889,11 @@ class GitHubClientTest {
     @Test
     void pagination_shouldExposeMaxPages_whenCustomConfig() {
         final Integer maxPages;
-        try (final GitHubClient client = DefaultGitHubClient.builder(transport, configuration(), TestClients.auth())
-                .userAgent(TestClients.USER_AGENT)
+        final GitHubClientConfiguration config = TestClients.configurationBuilder(GITHUB_BASE)
                 .pagination(PaginationConfiguration.builder().maxPages(7).build())
+                .build();
+        try (final GitHubClient client = DefaultGitHubClient.builder(transport, config, TestClients.auth())
+                .userAgent(TestClients.USER_AGENT)
                 .build()) {
             maxPages = client.pagination().maxPages();
         }
@@ -933,7 +927,7 @@ class GitHubClientTest {
 
     @Test
     void execute_shouldThrowAndSkipTransport_whenDotSegmentsEscapeBase() throws IOException {
-        final HttpClientConfiguration config =
+        final GitHubClientConfiguration config =
                 TestClients.configurationBuilder(TestHosts.GHES).build();
 
         final Throwable thrown;
@@ -1001,33 +995,33 @@ class GitHubClientTest {
     }
 
     @Test
-    void redirectLocation_shouldReturnLocation_whenResponseIsFound() throws IOException {
+    void location_shouldReturnLocation_whenResponseIsFound() throws IOException {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.FOUND.code(),
-                        HttpHeaders.fromWire(Map.of(
+                        HttpHeaders.ofLists(Map.of(
                                 LOCATION, List.of("https://codeload.github.com/octocat/Hello-World/tar.gz/main"))),
                         HttpBody.absent()));
 
         final URI location;
         try (final GitHubClient client = newClient()) {
-            location = redirectLocation(client, TARBALL_PATH, HttpHeaders.empty());
+            location = location(client, TARBALL_PATH, HttpHeaders.empty());
         }
 
         assertThat(location).hasToString("https://codeload.github.com/octocat/Hello-World/tar.gz/main");
     }
 
     @Test
-    void redirectLocation_shouldSendSingleApiRequest_whenCalled() throws IOException {
+    void location_shouldSendSingleApiRequest_whenCalled() throws IOException {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.FOUND.code(),
-                        HttpHeaders.fromWire(Map.of(
+                        HttpHeaders.ofLists(Map.of(
                                 LOCATION, List.of("https://codeload.github.com/octocat/Hello-World/tar.gz/main"))),
                         HttpBody.absent()));
 
         try (final GitHubClient client = newClient()) {
-            redirectLocation(client, TARBALL_PATH, HttpHeaders.empty());
+            location(client, TARBALL_PATH, HttpHeaders.empty());
         }
 
         final HttpRequest request = captureSingleRequest();
@@ -1035,7 +1029,7 @@ class GitHubClientTest {
     }
 
     @Test
-    void redirectLocation_shouldThrow_whenStatusNotFound() throws IOException {
+    void location_shouldThrow_whenStatusNotFound() throws IOException {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(HttpStatus.NOT_FOUND.code(), HttpHeaders.empty(), HttpBody.absent()));
 
@@ -1044,23 +1038,23 @@ class GitHubClientTest {
             final GitHubCaller caller = TestClients.caller(client);
             final HttpCall call = HttpCall.get(TARBALL_PATH);
 
-            thrown = catchThrowable(() -> caller.redirectLocation(call));
+            thrown = catchThrowable(() -> caller.location(call));
         }
 
         assertThat(thrown).isInstanceOf(GitHubApiException.class);
     }
 
     @Test
-    void redirectLocation_shouldReturnLocation_whenStatusIsTemporaryRedirect() throws IOException {
+    void location_shouldReturnLocation_whenStatusIsTemporaryRedirect() throws IOException {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.TEMPORARY_REDIRECT.code(),
-                        HttpHeaders.fromWire(Map.of(LOCATION, List.of("/other"))),
+                        HttpHeaders.ofLists(Map.of(LOCATION, List.of("/other"))),
                         HttpBody.absent()));
 
         final URI location;
         try (final GitHubClient client = newClient()) {
-            location = redirectLocation(client, TARBALL_PATH, HttpHeaders.empty());
+            location = location(client, TARBALL_PATH, HttpHeaders.empty());
         }
 
         assertThat(location).hasToString("https://api.github.com/other");
@@ -1068,7 +1062,7 @@ class GitHubClientTest {
     }
 
     @Test
-    void redirectLocation_shouldThrow_whenLocationMissing() throws IOException {
+    void location_shouldThrow_whenLocationMissing() throws IOException {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(HttpStatus.FOUND.code(), HttpHeaders.empty(), HttpBody.absent()));
 
@@ -1077,18 +1071,18 @@ class GitHubClientTest {
             final GitHubCaller caller = TestClients.caller(client);
             final HttpCall call = HttpCall.get(TARBALL_PATH);
 
-            thrown = catchThrowable(() -> caller.redirectLocation(call));
+            thrown = catchThrowable(() -> caller.location(call));
         }
 
         assertThat(thrown).isInstanceOf(GitHubApiException.class).hasMessageContaining(LOCATION);
     }
 
     @Test
-    void redirectLocation_shouldThrow_whenLocationSchemeIsNotHttp() throws IOException {
+    void location_shouldThrow_whenLocationSchemeIsNotHttp() throws IOException {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.FOUND.code(),
-                        HttpHeaders.fromWire(Map.of(LOCATION, List.of("ftp://example.com/x"))),
+                        HttpHeaders.ofLists(Map.of(LOCATION, List.of("ftp://example.com/x"))),
                         HttpBody.absent()));
 
         final Throwable thrown;
@@ -1096,7 +1090,7 @@ class GitHubClientTest {
             final GitHubCaller caller = TestClients.caller(client);
             final HttpCall call = HttpCall.get(TARBALL_PATH);
 
-            thrown = catchThrowable(() -> caller.redirectLocation(call));
+            thrown = catchThrowable(() -> caller.location(call));
         }
 
         assertThat(thrown).isInstanceOf(GitHubApiException.class).hasMessage("redirect to unsupported scheme");
@@ -1104,7 +1098,7 @@ class GitHubClientTest {
 
     @ParameterizedTest
     @ValueSource(ints = {200, 204})
-    void redirectLocation_shouldThrowIllegalState_whenResponseIsSuccessful(final int status) throws IOException {
+    void location_shouldThrowIllegalState_whenResponseIsSuccessful(final int status) throws IOException {
         when(transport.execute(any())).thenReturn(new HttpResponse(status, HttpHeaders.empty(), HttpBody.absent()));
 
         final Throwable thrown;
@@ -1112,18 +1106,18 @@ class GitHubClientTest {
             final GitHubCaller caller = TestClients.caller(client);
             final HttpCall call = HttpCall.get(TARBALL_PATH);
 
-            thrown = catchThrowable(() -> caller.redirectLocation(call));
+            thrown = catchThrowable(() -> caller.location(call));
         }
 
         assertThat(thrown).isInstanceOf(IllegalStateException.class).hasMessageContaining("expected a redirect");
     }
 
     @Test
-    void redirectLocation_shouldThrowIllegalState_whenSuccessfulResponseHasLocation() throws IOException {
+    void location_shouldThrowIllegalState_whenSuccessfulResponseHasLocation() throws IOException {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.CREATED.code(),
-                        HttpHeaders.fromWire(Map.of(LOCATION, List.of("https://codeload.github.com/x"))),
+                        HttpHeaders.ofLists(Map.of(LOCATION, List.of("https://codeload.github.com/x"))),
                         HttpBody.absent()));
 
         final Throwable thrown;
@@ -1131,18 +1125,18 @@ class GitHubClientTest {
             final GitHubCaller caller = TestClients.caller(client);
             final HttpCall call = HttpCall.get(TARBALL_PATH);
 
-            thrown = catchThrowable(() -> caller.redirectLocation(call));
+            thrown = catchThrowable(() -> caller.location(call));
         }
 
         assertThat(thrown).isInstanceOf(IllegalStateException.class).hasMessageContaining("expected a redirect");
     }
 
     @Test
-    void redirectLocation_shouldThrowForbidden_whenStatusIsForbidden() throws IOException {
+    void location_shouldThrowForbidden_whenStatusIsForbidden() throws IOException {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.FORBIDDEN.code(),
-                        HttpHeaders.fromWire(Map.of(LOCATION, List.of("https://codeload.github.com/x?token=secret"))),
+                        HttpHeaders.ofLists(Map.of(LOCATION, List.of("https://codeload.github.com/x?token=secret"))),
                         HttpBody.absent()));
 
         final Throwable thrown;
@@ -1150,7 +1144,7 @@ class GitHubClientTest {
             final GitHubCaller caller = TestClients.caller(client);
             final HttpCall call = HttpCall.get(TARBALL_PATH);
 
-            thrown = catchThrowable(() -> caller.redirectLocation(call));
+            thrown = catchThrowable(() -> caller.location(call));
         }
 
         assertThat(thrown)
@@ -1160,11 +1154,11 @@ class GitHubClientTest {
     }
 
     @Test
-    void redirectLocation_shouldThrowApiException_whenStatusIsNotModified() throws IOException {
+    void location_shouldThrowApiException_whenStatusIsNotModified() throws IOException {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.NOT_MODIFIED.code(),
-                        HttpHeaders.fromWire(Map.of(LOCATION, List.of("https://codeload.github.com/x?token=secret"))),
+                        HttpHeaders.ofLists(Map.of(LOCATION, List.of("https://codeload.github.com/x?token=secret"))),
                         HttpBody.absent()));
 
         final Throwable thrown;
@@ -1172,7 +1166,7 @@ class GitHubClientTest {
             final GitHubCaller caller = TestClients.caller(client);
             final HttpCall call = HttpCall.get(TARBALL_PATH);
 
-            thrown = catchThrowable(() -> caller.redirectLocation(call));
+            thrown = catchThrowable(() -> caller.location(call));
         }
 
         assertThat(thrown)
@@ -1183,11 +1177,11 @@ class GitHubClientTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"", " "})
-    void redirectLocation_shouldThrow_whenLocationBlank(final String location) throws IOException {
+    void location_shouldThrow_whenLocationBlank(final String location) throws IOException {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.FOUND.code(),
-                        HttpHeaders.fromWire(Map.of(LOCATION, List.of(location))),
+                        HttpHeaders.ofLists(Map.of(LOCATION, List.of(location))),
                         HttpBody.absent()));
 
         final Throwable thrown;
@@ -1195,7 +1189,7 @@ class GitHubClientTest {
             final GitHubCaller caller = TestClients.caller(client);
             final HttpCall call = HttpCall.get(TARBALL_PATH);
 
-            thrown = catchThrowable(() -> caller.redirectLocation(call));
+            thrown = catchThrowable(() -> caller.location(call));
         }
 
         assertThat(thrown).isInstanceOf(GitHubApiException.class);
@@ -1203,7 +1197,7 @@ class GitHubClientTest {
 
     @ParameterizedTest
     @ValueSource(ints = {301, 303, 307, 308})
-    void redirectLocation_shouldThrow_whenLocationMissingOnRedirect(final int status) throws IOException {
+    void location_shouldThrow_whenLocationMissingOnRedirect(final int status) throws IOException {
         when(transport.execute(any())).thenReturn(new HttpResponse(status, HttpHeaders.empty(), HttpBody.absent()));
 
         final Throwable thrown;
@@ -1211,14 +1205,14 @@ class GitHubClientTest {
             final GitHubCaller caller = TestClients.caller(client);
             final HttpCall call = HttpCall.get(TARBALL_PATH);
 
-            thrown = catchThrowable(() -> caller.redirectLocation(call));
+            thrown = catchThrowable(() -> caller.location(call));
         }
 
         assertThat(thrown).isInstanceOf(GitHubApiException.class).hasMessageContaining(LOCATION);
     }
 
     @Test
-    void redirectLocationIfAny_shouldThrow_whenLocationMissing() throws IOException {
+    void findLocation_shouldThrow_whenLocationMissing() throws IOException {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(HttpStatus.FOUND.code(), HttpHeaders.empty(), HttpBody.absent()));
 
@@ -1227,7 +1221,7 @@ class GitHubClientTest {
             final GitHubCaller caller = TestClients.caller(client);
             final HttpCall call = HttpCall.get(TARBALL_PATH);
 
-            thrown = catchThrowable(() -> caller.redirectLocationIfAny(call));
+            thrown = catchThrowable(() -> caller.findLocation(call));
         }
 
         assertThat(thrown).isInstanceOf(GitHubApiException.class).hasMessageContaining(LOCATION);
@@ -1269,7 +1263,7 @@ class GitHubClientTest {
     @Test
     void postUri_shouldAllowSameOrigin_whenApiBaseIsEnterpriseHost() throws IOException {
         when(transport.execute(any())).thenReturn(okResponse());
-        final HttpClientConfiguration config = TestClients.configurationBuilder(
+        final GitHubClientConfiguration config = TestClients.configurationBuilder(
                         URI.create("https://github.example.com/api/v3/"))
                 .build();
         final URI uploadUri = URI.create("https://github.example.com/api/v3/uploads/assets");
@@ -1285,7 +1279,7 @@ class GitHubClientTest {
     @Test
     void postUri_shouldAllowUploadsOrigin_whenApiBaseIsGheHost() throws IOException {
         when(transport.execute(any())).thenReturn(okResponse());
-        final HttpClientConfiguration config = TestClients.configurationBuilder(
+        final GitHubClientConfiguration config = TestClients.configurationBuilder(
                         URI.create("https://api.octocorp.ghe.com/"))
                 .build();
         final URI uploadUri = URI.create("https://uploads.octocorp.ghe.com/repos/o/r/releases/1/assets");
@@ -1300,7 +1294,7 @@ class GitHubClientTest {
 
     @Test
     void postUri_shouldRejectUploadsGithubCom_whenApiBaseIsEnterpriseHost() {
-        final HttpClientConfiguration config = TestClients.configurationBuilder(
+        final GitHubClientConfiguration config = TestClients.configurationBuilder(
                         URI.create("https://github.example.com/api/v3/"))
                 .build();
         final URI uploadUri = URI.create("https://uploads.github.com/repos/o/r/releases/1/assets");
@@ -1317,7 +1311,7 @@ class GitHubClientTest {
     }
 
     @Test
-    void redirectLocation_shouldThrow_whenUriIsRelative() {
+    void location_shouldThrow_whenUriIsRelative() {
         final Throwable thrown =
                 catchThrowable(() -> HttpCall.get(URI.create("repos/octocat/Hello-World/tarball/main")));
 
@@ -1325,16 +1319,16 @@ class GitHubClientTest {
     }
 
     @Test
-    void redirectLocation_shouldMergeOverlayHeaders_whenOverlayProvided() throws IOException {
+    void location_shouldMergeOverlayHeaders_whenOverlayProvided() throws IOException {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.FOUND.code(),
-                        HttpHeaders.fromWire(Map.of(
+                        HttpHeaders.ofLists(Map.of(
                                 LOCATION, List.of("https://codeload.github.com/octocat/Hello-World/tar.gz/main"))),
                         HttpBody.absent()));
 
         try (final GitHubClient client = newClient()) {
-            redirectLocation(
+            location(
                     client,
                     "/repos/octocat/Hello-World/tarball/main",
                     HttpHeaders.of(ACCEPT, "application/octet-stream"));
@@ -1358,7 +1352,7 @@ class GitHubClientTest {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.FOUND.code(),
-                        HttpHeaders.fromWire(Map.of(LOCATION, List.of("https://example.test/user"))),
+                        HttpHeaders.ofLists(Map.of(LOCATION, List.of("https://example.test/user"))),
                         HttpBody.absent()));
 
         final Throwable thrown;
@@ -1378,7 +1372,7 @@ class GitHubClientTest {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.TEMPORARY_REDIRECT.code(),
-                        HttpHeaders.fromWire(Map.of(LOCATION, List.of("https://example.test/user"))),
+                        HttpHeaders.ofLists(Map.of(LOCATION, List.of("https://example.test/user"))),
                         HttpBody.absent()));
 
         final Throwable thrown;
@@ -1400,10 +1394,10 @@ class GitHubClientTest {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.FOUND.code(),
-                        HttpHeaders.fromWire(Map.of(LOCATION, List.of("https://example.test/user"))),
+                        HttpHeaders.ofLists(Map.of(LOCATION, List.of("https://example.test/user"))),
                         HttpBody.absent()))
                 .thenReturn(okResponse());
-        final HttpClientConfiguration config = TestClients.configurationBuilder(GITHUB_BASE)
+        final GitHubClientConfiguration config = TestClients.configurationBuilder(GITHUB_BASE)
                 .defaultHeaders(HttpHeaders.of(Map.of("X-Custom", "secret")))
                 .build();
 
@@ -1426,11 +1420,11 @@ class GitHubClientTest {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.FOUND.code(),
-                        HttpHeaders.fromWire(Map.of(LOCATION, List.of("https://example.test/mid"))),
+                        HttpHeaders.ofLists(Map.of(LOCATION, List.of("https://example.test/mid"))),
                         HttpBody.absent()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.FOUND.code(),
-                        HttpHeaders.fromWire(Map.of(LOCATION, List.of("https://api.github.com/user"))),
+                        HttpHeaders.ofLists(Map.of(LOCATION, List.of("https://api.github.com/user"))),
                         HttpBody.absent()))
                 .thenReturn(okResponse());
 
@@ -1448,7 +1442,7 @@ class GitHubClientTest {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.FOUND.code(),
-                        HttpHeaders.fromWire(Map.of(LOCATION, List.of("http://api.github.com/user"))),
+                        HttpHeaders.ofLists(Map.of(LOCATION, List.of("http://api.github.com/user"))),
                         HttpBody.absent()));
 
         final Throwable thrown;
@@ -1468,7 +1462,7 @@ class GitHubClientTest {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.SEE_OTHER.code(),
-                        HttpHeaders.fromWire(Map.of(LOCATION, List.of("https://api.github.com/user"))),
+                        HttpHeaders.ofLists(Map.of(LOCATION, List.of("https://api.github.com/user"))),
                         HttpBody.absent()))
                 .thenReturn(okResponse());
 
@@ -1493,15 +1487,15 @@ class GitHubClientTest {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.FOUND.code(),
-                        HttpHeaders.fromWire(Map.of(LOCATION, List.of("http://example.test:80/user"))),
+                        HttpHeaders.ofLists(Map.of(LOCATION, List.of("http://example.test:80/user"))),
                         HttpBody.absent()))
                 .thenReturn(okResponse());
-        final HttpClientConfiguration config = TestClients.configurationBuilder(URI.create("http://example.test/"))
+        final GitHubClientConfiguration config = TestClients.configurationBuilder(URI.create("http://example.test/"))
+                .allowInsecureHttp(true)
                 .build();
 
         try (final GitHubClient client = DefaultGitHubClient.builder(transport, config, TestClients.auth())
                 .userAgent(TestClients.USER_AGENT)
-                .allowInsecureHttp(true)
                 .build()) {
             get(client, "/start");
         }
@@ -1518,7 +1512,7 @@ class GitHubClientTest {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.FOUND.code(),
-                        HttpHeaders.fromWire(Map.of(LOCATION, List.of(location))),
+                        HttpHeaders.ofLists(Map.of(LOCATION, List.of(location))),
                         HttpBody.absent()))
                 .thenReturn(okResponse());
 
@@ -1537,15 +1531,15 @@ class GitHubClientTest {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.FOUND.code(),
-                        HttpHeaders.fromWire(Map.of(LOCATION, List.of("https://example.test/user"))),
+                        HttpHeaders.ofLists(Map.of(LOCATION, List.of("https://example.test/user"))),
                         HttpBody.absent()))
                 .thenReturn(okResponse());
-        final HttpClientConfiguration config = TestClients.configurationBuilder(URI.create("http://example.test/"))
+        final GitHubClientConfiguration config = TestClients.configurationBuilder(URI.create("http://example.test/"))
+                .allowInsecureHttp(true)
                 .build();
 
         try (final GitHubClient client = DefaultGitHubClient.builder(transport, config, TestClients.auth())
                 .userAgent(TestClients.USER_AGENT)
-                .allowInsecureHttp(true)
                 .build()) {
             get(client, "/user");
         }
@@ -1558,15 +1552,15 @@ class GitHubClientTest {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.FOUND.code(),
-                        HttpHeaders.fromWire(Map.of(LOCATION, List.of("http://other.test/user"))),
+                        HttpHeaders.ofLists(Map.of(LOCATION, List.of("http://other.test/user"))),
                         HttpBody.absent()))
                 .thenReturn(okResponse());
-        final HttpClientConfiguration config = TestClients.configurationBuilder(URI.create("http://example.test/"))
+        final GitHubClientConfiguration config = TestClients.configurationBuilder(URI.create("http://example.test/"))
+                .allowInsecureHttp(true)
                 .build();
 
         try (final GitHubClient client = DefaultGitHubClient.builder(transport, config, TestClients.auth())
                 .userAgent(TestClients.USER_AGENT)
-                .allowInsecureHttp(true)
                 .build()) {
             get(client, "/user");
         }
@@ -1581,7 +1575,7 @@ class GitHubClientTest {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.MOVED_PERMANENTLY.code(),
-                        HttpHeaders.fromWire(Map.of(LOCATION, List.of("https://api.github.com/user"))),
+                        HttpHeaders.ofLists(Map.of(LOCATION, List.of("https://api.github.com/user"))),
                         HttpBody.absent()))
                 .thenReturn(okResponse());
 
@@ -1615,7 +1609,7 @@ class GitHubClientTest {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.FOUND.code(),
-                        HttpHeaders.fromWire(Map.of(LOCATION, List.of("https://api.github.com/next"))),
+                        HttpHeaders.ofLists(Map.of(LOCATION, List.of("https://api.github.com/next"))),
                         HttpBody.absent()));
 
         final Throwable thrown;
@@ -1651,7 +1645,7 @@ class GitHubClientTest {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.FOUND.code(),
-                        HttpHeaders.fromWire(Map.of(LOCATION, List.of("http://"))),
+                        HttpHeaders.ofLists(Map.of(LOCATION, List.of("http://"))),
                         HttpBody.absent()));
 
         final Throwable thrown;
@@ -1670,7 +1664,7 @@ class GitHubClientTest {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.FOUND.code(),
-                        HttpHeaders.fromWire(Map.of(LOCATION, List.of("//x:99999"))),
+                        HttpHeaders.ofLists(Map.of(LOCATION, List.of("//x:99999"))),
                         HttpBody.absent()));
 
         final Throwable thrown;
@@ -1688,7 +1682,7 @@ class GitHubClientTest {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.FOUND.code(),
-                        HttpHeaders.fromWire(Map.of(LOCATION, List.of("ftp://example.com/x"))),
+                        HttpHeaders.ofLists(Map.of(LOCATION, List.of("ftp://example.com/x"))),
                         HttpBody.absent()));
 
         final Throwable thrown;
@@ -1708,7 +1702,7 @@ class GitHubClientTest {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.FOUND.code(),
-                        HttpHeaders.fromWire(Map.of(LOCATION, List.of("https://api.github.com:99999/x"))),
+                        HttpHeaders.ofLists(Map.of(LOCATION, List.of("https://api.github.com:99999/x"))),
                         HttpBody.absent()));
 
         final Throwable thrown;
@@ -1739,7 +1733,7 @@ class GitHubClientTest {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.FOUND.code(),
-                        HttpHeaders.fromWire(Map.of(LOCATION, List.of("https://api.github.com/other"))),
+                        HttpHeaders.ofLists(Map.of(LOCATION, List.of("https://api.github.com/other"))),
                         HttpBody.absent()));
 
         final Throwable thrown;
@@ -1767,17 +1761,17 @@ class GitHubClientTest {
     }
 
     @Test
-    void redirectLocation_shouldUseHttpRequest_whenCalled() throws IOException {
+    void location_shouldUseHttpRequest_whenCalled() throws IOException {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         HttpStatus.FOUND.code(),
-                        HttpHeaders.fromWire(Map.of(
+                        HttpHeaders.ofLists(Map.of(
                                 LOCATION, List.of("https://codeload.github.com/octocat/Hello-World/tar.gz/main"))),
                         HttpBody.absent()));
 
         final URI location;
         try (final GitHubClient client = newClient()) {
-            location = TestClients.caller(client).redirectLocation(HttpCall.get(TARBALL_PATH));
+            location = TestClients.caller(client).location(HttpCall.get(TARBALL_PATH));
         }
 
         assertThat(location).hasToString("https://codeload.github.com/octocat/Hello-World/tar.gz/main");
@@ -1803,7 +1797,7 @@ class GitHubClientTest {
     @Test
     void get_shouldMergeHeadersInOrder_whenDefaultsExtraAndOverlayPresent() throws IOException {
         when(transport.execute(any())).thenReturn(okResponse());
-        final HttpClientConfiguration config = TestClients.configurationBuilder(GITHUB_BASE)
+        final GitHubClientConfiguration config = TestClients.configurationBuilder(GITHUB_BASE)
                 .defaultHeaders(HttpHeaders.of(ACCEPT, "application/json", "X-Extra", "from-config"))
                 .build();
 
@@ -1856,7 +1850,7 @@ class GitHubClientTest {
                 .fullJitter(false)
                 .maxServerErrorAttempts(3)
                 .build();
-        final HttpClientConfiguration config =
+        final GitHubClientConfiguration config =
                 TestClients.configurationBuilder(GITHUB_BASE).build();
 
         try (final RetryingHttpTransport retrying = new RetryingHttpTransport(transport, retry);
@@ -1899,7 +1893,7 @@ class GitHubClientTest {
         when(transport.execute(any()))
                 .thenReturn(new HttpResponse(
                         redirectStatus.code(),
-                        HttpHeaders.fromWire(Map.of(LOCATION, List.of("https://api.github.com/repos"))),
+                        HttpHeaders.ofLists(Map.of(LOCATION, List.of("https://api.github.com/repos"))),
                         HttpBody.absent()))
                 .thenReturn(new HttpResponse(HttpStatus.CREATED.code(), HttpHeaders.empty(), HttpBody.absent()));
 
@@ -1946,7 +1940,7 @@ class GitHubClientTest {
         return TestGitHubClients.raw(transport, configuration(), TestClients.auth());
     }
 
-    private static HttpClientConfiguration configuration() {
+    private static GitHubClientConfiguration configuration() {
         return TestClients.configurationBuilder(GITHUB_BASE).build();
     }
 

@@ -239,17 +239,17 @@ class GitHubRateLimitDetectorTest {
 
     @ParameterizedTest
     @ValueSource(ints = {200, 204, 304})
-    void detectExhaustion_shouldSignalReset_whenSuccessOrNotModifiedSpentTheQuota(final int status) {
+    void detectSpent_shouldSignalReset_whenSuccessOrNotModifiedSpentTheQuota(final int status) {
         final HttpResponse response = HttpResponses.of(
                 status, Map.of(RATE_LIMIT_REMAINING, List.of("0"), RATE_LIMIT_RESET, List.of("120")), null);
         final HttpRequest request = request(HttpMethod.GET, "/user");
 
-        assertThat(DETECTOR.detectExhaustion(response, request, FIXED_CLOCK))
+        assertThat(DETECTOR.detectSpent(response, request, FIXED_CLOCK))
                 .contains(new RateLimitSignal(null, Instant.ofEpochSecond(120), "core"));
     }
 
     @Test
-    void detectExhaustion_shouldBindToHeaderResource_whenKnownResourceIsNamed() {
+    void detectSpent_shouldBindToHeaderResource_whenKnownResourceIsNamed() {
         final HttpResponse response = HttpResponses.of(
                 HttpStatus.OK.code(),
                 Map.of(
@@ -262,32 +262,32 @@ class GitHubRateLimitDetectorTest {
                 null);
         final HttpRequest request = request(HttpMethod.GET, "/user");
 
-        assertThat(DETECTOR.detectExhaustion(response, request, FIXED_CLOCK))
+        assertThat(DETECTOR.detectSpent(response, request, FIXED_CLOCK))
                 .contains(new RateLimitSignal(null, Instant.ofEpochSecond(120), "graphql"));
     }
 
     @Test
-    void detectExhaustion_shouldBeEmpty_whenRemainingIsMissing() {
+    void detectSpent_shouldBeEmpty_whenRemainingIsMissing() {
         final HttpResponse response =
                 HttpResponses.of(HttpStatus.OK.code(), Map.of(RATE_LIMIT_RESET, List.of("120")), null);
 
-        assertThat(DETECTOR.detectExhaustion(response, request(HttpMethod.GET, "/user"), FIXED_CLOCK))
+        assertThat(DETECTOR.detectSpent(response, request(HttpMethod.GET, "/user"), FIXED_CLOCK))
                 .isEmpty();
     }
 
     @Test
-    void detectExhaustion_shouldBeEmpty_whenRemainingIsPositive() {
+    void detectSpent_shouldBeEmpty_whenRemainingIsPositive() {
         final HttpResponse response = HttpResponses.of(
                 HttpStatus.OK.code(),
                 Map.of(RATE_LIMIT_REMAINING, List.of("4999"), RATE_LIMIT_RESET, List.of("120")),
                 null);
 
-        assertThat(DETECTOR.detectExhaustion(response, request(HttpMethod.GET, "/user"), FIXED_CLOCK))
+        assertThat(DETECTOR.detectSpent(response, request(HttpMethod.GET, "/user"), FIXED_CLOCK))
                 .isEmpty();
     }
 
     @Test
-    void detectExhaustion_shouldBeEmpty_whenResetIsNotInTheServerFuture() {
+    void detectSpent_shouldBeEmpty_whenResetIsNotInTheServerFuture() {
         final HttpResponse response = HttpResponses.of(
                 HttpStatus.OK.code(),
                 Map.of(
@@ -299,17 +299,17 @@ class GitHubRateLimitDetectorTest {
                         List.of("120")),
                 null);
 
-        assertThat(DETECTOR.detectExhaustion(response, request(HttpMethod.GET, "/user"), FIXED_CLOCK))
+        assertThat(DETECTOR.detectSpent(response, request(HttpMethod.GET, "/user"), FIXED_CLOCK))
                 .isEmpty();
     }
 
     @ParameterizedTest
     @ValueSource(ints = {100, 400, 404, 500})
-    void detectExhaustion_shouldBeEmpty_whenResponseIsNotSuccessOrRedirect(final int status) {
+    void detectSpent_shouldBeEmpty_whenResponseIsNotSuccessOrRedirect(final int status) {
         final HttpResponse response = HttpResponses.of(
                 status, Map.of(RATE_LIMIT_REMAINING, List.of("0"), RATE_LIMIT_RESET, List.of("120")), null);
 
-        assertThat(DETECTOR.detectExhaustion(response, request(HttpMethod.GET, "/user"), FIXED_CLOCK))
+        assertThat(DETECTOR.detectSpent(response, request(HttpMethod.GET, "/user"), FIXED_CLOCK))
                 .isEmpty();
     }
 

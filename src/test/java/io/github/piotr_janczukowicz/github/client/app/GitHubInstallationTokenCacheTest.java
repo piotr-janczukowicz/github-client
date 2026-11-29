@@ -217,49 +217,49 @@ class GitHubInstallationTokenCacheTest {
     }
 
     @Test
-    void isRenewableAfterRejection_shouldReturnTrue_whenTokenIsNotCached() {
+    void canRenew_shouldReturnTrue_whenTokenIsNotCached() {
         final MutableClock clock = new MutableClock(NOW);
         final GitHubInstallationTokenCache cache = cache(clock);
 
-        final boolean renewable = cache.isRenewableAfterRejection("ghs_first");
+        final boolean renewable = cache.canRenew("ghs_first");
 
         assertThat(renewable).isTrue();
     }
 
     @Test
-    void isRenewableAfterRejection_shouldReturnTrue_whenRejectedTokenIsNotTheCachedOne() {
+    void canRenew_shouldReturnTrue_whenRejectedTokenIsNotTheCachedOne() {
         final MutableClock clock = new MutableClock(NOW);
         when(fetcher.fetch(INSTALLATION_ID)).thenReturn(cachedToken("ghs_first", NOW));
         final GitHubInstallationTokenCache cache = cache(clock);
         cache.token();
 
-        final boolean renewable = cache.isRenewableAfterRejection("ghs_other");
+        final boolean renewable = cache.canRenew("ghs_other");
 
         assertThat(renewable).isTrue();
     }
 
     @Test
-    void isRenewableAfterRejection_shouldReturnFalse_whenRejectedWithinMinRenewInterval() {
+    void canRenew_shouldReturnFalse_whenRejectedWithinMinRenewInterval() {
         final MutableClock clock = new MutableClock(NOW);
         when(fetcher.fetch(INSTALLATION_ID)).thenReturn(cachedToken("ghs_first", NOW));
         final GitHubInstallationTokenCache cache = cache(clock);
         cache.token();
         clock.advance(Duration.ofMinutes(1));
 
-        final boolean renewable = cache.isRenewableAfterRejection("ghs_first");
+        final boolean renewable = cache.canRenew("ghs_first");
 
         assertThat(renewable).isFalse();
     }
 
     @Test
-    void isRenewableAfterRejection_shouldReturnTrue_whenRejectedAfterMinRenewInterval() {
+    void canRenew_shouldReturnTrue_whenRejectedAfterMinRenewInterval() {
         final MutableClock clock = new MutableClock(NOW);
         when(fetcher.fetch(INSTALLATION_ID)).thenReturn(cachedToken("ghs_first", NOW));
         final GitHubInstallationTokenCache cache = cache(clock);
         cache.token();
         clock.advance(Duration.ofMinutes(6));
 
-        final boolean renewable = cache.isRenewableAfterRejection("ghs_first");
+        final boolean renewable = cache.canRenew("ghs_first");
 
         assertThat(renewable).isTrue();
     }

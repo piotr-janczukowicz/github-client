@@ -23,10 +23,8 @@ import org.jspecify.annotations.Nullable;
 public record GitHubStartIndexRequest(
         int startIndex, @Nullable Integer count) implements GitHubPageRequest {
 
-    /** Query parameter name for the 1-based index of the first result. */
     public static final String START_INDEX_PARAM = "startIndex";
 
-    /** Query parameter name for the page size. */
     public static final String COUNT_PARAM = "count";
 
     public GitHubStartIndexRequest {
@@ -105,7 +103,7 @@ public record GitHubStartIndexRequest(
      * @param query mutable query map
      */
     @Override
-    public void putQueryParameters(final Map<String, String> query) {
+    public void addQuery(final Map<String, String> query) {
         query.put(START_INDEX_PARAM, String.valueOf(startIndex));
         if (count != null) {
             query.put(COUNT_PARAM, String.valueOf(count));

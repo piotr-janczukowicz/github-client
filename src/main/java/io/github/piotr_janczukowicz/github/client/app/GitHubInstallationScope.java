@@ -20,7 +20,6 @@ import java.util.TreeMap;
  */
 record GitHubInstallationScope(List<String> repositories, List<Long> repositoryIds, Map<String, String> permissions) {
 
-    /** Most repositories one token request may name, in each of the two lists. */
     static final int MAX_REPOSITORIES = 500;
 
     static final GitHubInstallationScope ALL = new GitHubInstallationScope(List.of(), List.of(), Map.of());

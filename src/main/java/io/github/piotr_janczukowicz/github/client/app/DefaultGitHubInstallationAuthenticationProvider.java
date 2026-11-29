@@ -65,8 +65,8 @@ final class DefaultGitHubInstallationAuthenticationProvider implements GitHubIns
      *     is too young to be renewed
      */
     @Override
-    public boolean isRenewableAfterRejection(final Authentication rejected) {
-        return cache.isRenewableAfterRejection(rejected.value());
+    public boolean canRenew(final Authentication rejected) {
+        return cache.canRenew(rejected.value());
     }
 
     /**

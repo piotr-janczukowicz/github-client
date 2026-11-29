@@ -17,7 +17,7 @@ import org.slf4j.LoggerFactory;
  * Reads the {@code X-GitHub-SSO} response header, which GitHub sends when a token is not authorized for the SAML single
  * sign-on of an organization. On a 403 the header is {@code required; url=...}, and the link is in
  * {@code GitHubForbiddenException#ssoUrl()}. On a list response it is {@code partial-results; organizations=1,2,...}:
- * GitHub left out items of those organizations, and {@link #partialResultOrganizations} lists their ids.
+ * GitHub left out items of those organizations.
  */
 public final class GitHubSsoHeaders {
 
@@ -31,24 +31,6 @@ public final class GitHubSsoHeaders {
 
     private GitHubSsoHeaders() {
         throw new UnsupportedOperationException("Utility class");
-    }
-
-    /**
-     * Ids of the organizations whose items GitHub left out of a list response, from a {@code partial-results} header.
-     * The header name and the parameter name are matched in any letter case, and whitespace around the values is
-     * ignored. An id that is not a positive decimal number of up to 19 digits, or that overflows a {@code long}, is
-     * ignored.
-     *
-     * @param headers response headers of a list response
-     * @return organization ids in the order given; empty when the header is absent or does not say
-     *     {@code partial-results}
-     * @throws NullPointerException if {@code headers} is {@code null}
-     */
-    public static List<Long> partialResultOrganizations(final HttpHeaders headers) {
-        requireNonNull(headers, HEADERS_PARAMETER);
-        return headers.get(GitHubHeaders.SSO)
-                .map(GitHubSsoHeaders::organizationIds)
-                .orElse(List.of());
     }
 
     /**
@@ -80,6 +62,24 @@ public final class GitHubSsoHeaders {
                                 "GitHub returned partial results: items of {} SSO-protected organization(s) are left out")
                         .addArgument(() -> organizationIds(header).size())
                         .log());
+    }
+
+    /**
+     * Ids of the organizations whose items GitHub left out of a list response, from a {@code partial-results} header.
+     * The header name and the parameter name are matched in any letter case, and whitespace around the values is
+     * ignored. An id that is not a positive decimal number of up to 19 digits, or that overflows a {@code long}, is
+     * ignored.
+     *
+     * @param headers response headers of a list response
+     * @return organization ids in the order given; empty when the header is absent or does not say
+     *     {@code partial-results}
+     * @throws NullPointerException if {@code headers} is {@code null}
+     */
+    static List<Long> partialResultOrganizations(final HttpHeaders headers) {
+        requireNonNull(headers, HEADERS_PARAMETER);
+        return headers.get(GitHubHeaders.SSO)
+                .map(GitHubSsoHeaders::organizationIds)
+                .orElse(List.of());
     }
 
     private static List<Long> organizationIds(final String header) {

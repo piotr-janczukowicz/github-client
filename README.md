@@ -23,8 +23,7 @@ Enterprise Cloud and GitHub Enterprise Server, with GitHub's error mapping and p
   page limit, loop detection and a guard against a `Link` that leaves the API.
 - **GitHub Enterprise Server.** The API origin is guarded, the management console has its own caller, and a call can be
   rejected before it is sent when the configured flavor or release lacks the operation.
-- **JSON.** A codec for GitHub's JSON (snake_case, unknown properties ignored, immutable collections). A library on the
-  path can add the Jackson modules of its own models by providing a `GitHubJsonModule` through the `ServiceLoader`.
+- **JSON.** A codec for GitHub's JSON (snake_case, unknown properties ignored, immutable collections).
 
 ## Install
 
@@ -55,7 +54,7 @@ try (GitHubClient client = GitHubClients.create(AuthenticationProviders.bearer(t
 }
 ```
 
-`GitHubCaller` sends a call and decodes the answer: `fetch` returns the decoded body, `fetchOrEmpty` returns an empty
+`GitHubCaller` sends a call and decodes the answer: `fetch` returns the decoded body, `find` returns an empty
 `Optional` on a 404, and `list` returns a `GitHubPage`. A library that models GitHub's operations builds its calls and
 hands them to the caller.
 

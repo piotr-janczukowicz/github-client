@@ -8,7 +8,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 import io.github.piotr_janczukowicz.github.client.GitHubClientConfiguration;
-import io.github.piotr_janczukowicz.http.client.HttpClientConfiguration;
 import io.github.piotr_janczukowicz.http.transport.HttpTransports;
 import io.github.piotr_janczukowicz.test.TestClients;
 import io.github.piotr_janczukowicz.test.http.StubHttpServer;
@@ -38,8 +37,8 @@ class GitHubInstallationAuthenticationProvidersIntegrationTest {
         stubToken();
 
         try (final GitHubInstallationAuthenticationProvider auth = TestInstallationAuths.create(
-                HttpTransports.okHttp(),
-                HttpClientConfiguration.of(HTTP.baseUri()),
+                HttpTransports.create(),
+                TestClients.configuration(HTTP.baseUri()),
                 configuration(),
                 Clock.systemUTC())) {
             assertThat(auth.authentication().orElseThrow().value()).isEqualTo("ghs_default");
@@ -49,9 +48,8 @@ class GitHubInstallationAuthenticationProvidersIntegrationTest {
     @Test
     void create_shouldFetchInstallationToken_whenUserAgentAndConfigurationGiven() throws Exception {
         stubToken();
-        final GitHubClientConfiguration clientConfiguration = GitHubClientConfiguration.builder()
-                .configuration(HttpClientConfiguration.of(HTTP.baseUri()))
-                .build();
+        final GitHubClientConfiguration clientConfiguration =
+                GitHubClientConfiguration.builder().baseUri(HTTP.baseUri()).build();
 
         try (final GitHubInstallationAuthenticationProvider auth = GitHubInstallationAuthenticationProviders.create(
                 TestClients.USER_AGENT, clientConfiguration, configuration())) {
@@ -61,9 +59,8 @@ class GitHubInstallationAuthenticationProvidersIntegrationTest {
 
     @Test
     void close_shouldFailTokenFetch_whenAuthClosedBeforeFirstFetch() throws Exception {
-        final GitHubClientConfiguration clientConfiguration = GitHubClientConfiguration.builder()
-                .configuration(HttpClientConfiguration.of(HTTP.baseUri()))
-                .build();
+        final GitHubClientConfiguration clientConfiguration =
+                GitHubClientConfiguration.builder().baseUri(HTTP.baseUri()).build();
         final GitHubInstallationAuthenticationProvider auth = GitHubInstallationAuthenticationProviders.create(
                 TestClients.USER_AGENT, clientConfiguration, configuration());
 
@@ -76,9 +73,8 @@ class GitHubInstallationAuthenticationProvidersIntegrationTest {
     @Test
     void create_shouldFetchInstallationToken_whenAppIdAndPemAndClockGiven() {
         stubToken();
-        final GitHubClientConfiguration clientConfiguration = GitHubClientConfiguration.builder()
-                .configuration(HttpClientConfiguration.of(HTTP.baseUri()))
-                .build();
+        final GitHubClientConfiguration clientConfiguration =
+                GitHubClientConfiguration.builder().baseUri(HTTP.baseUri()).build();
         final Clock clock = Clock.fixed(Instant.now(), ZoneOffset.UTC);
 
         try (final GitHubInstallationAuthenticationProvider auth = GitHubInstallationAuthenticationProviders.create(
@@ -90,9 +86,8 @@ class GitHubInstallationAuthenticationProvidersIntegrationTest {
     @Test
     void create_shouldFetchInstallationToken_whenAppIdAndPemGiven() {
         stubToken();
-        final GitHubClientConfiguration clientConfiguration = GitHubClientConfiguration.builder()
-                .configuration(HttpClientConfiguration.of(HTTP.baseUri()))
-                .build();
+        final GitHubClientConfiguration clientConfiguration =
+                GitHubClientConfiguration.builder().baseUri(HTTP.baseUri()).build();
         final String token;
 
         try (final GitHubInstallationAuthenticationProvider auth = GitHubInstallationAuthenticationProviders.create(

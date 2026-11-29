@@ -15,7 +15,6 @@ import org.jspecify.annotations.Nullable;
  */
 public record GitHubPageNumberRequest(int page, @Nullable Integer perPage) implements GitHubPageRequest {
 
-    /** Query parameter name for the 1-based page index. */
     public static final String PAGE_PARAM = "page";
 
     public GitHubPageNumberRequest {
@@ -59,7 +58,7 @@ public record GitHubPageNumberRequest(int page, @Nullable Integer perPage) imple
      * @param query mutable query map
      */
     @Override
-    public void putQueryParameters(final Map<String, String> query) {
+    public void addQuery(final Map<String, String> query) {
         query.put(PAGE_PARAM, String.valueOf(page));
     }
 }

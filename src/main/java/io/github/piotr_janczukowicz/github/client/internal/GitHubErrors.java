@@ -30,10 +30,8 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Maps an unsuccessful response to a {@link GitHubApiException} subtype. */
 public final class GitHubErrors {
 
-    /** Largest error body that is parsed as JSON; GitHub error objects are a few hundred bytes. */
     static final int MAX_JSON_BYTES = 1_048_576;
 
     private static final Pattern INVISIBLE_FORMATTING =
@@ -157,7 +155,6 @@ public final class GitHubErrors {
         return GitHubSsoHeaders.authorizationUrl(response.headers()).orElse(null);
     }
 
-    /** Decoded GitHub error body. */
     record ParsedError(
             String message,
             @Nullable String documentationUrl,
@@ -170,7 +167,6 @@ public final class GitHubErrors {
         }
     }
 
-    /** One unsuccessful response, with what every {@link GitHubApiException} subtype is built from. */
     private record Failure(HttpResponse response, ParsedError parsed, HttpMethod method, URI uri) {
 
         GitHubApiException generic() {

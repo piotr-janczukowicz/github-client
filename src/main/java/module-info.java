@@ -42,6 +42,4 @@ module io.github.piotr_janczukowicz.githubclient {
     opens io.github.piotr_janczukowicz.github.pagination to
             tools.jackson.databind,
             common.core;
-
-    uses io.github.piotr_janczukowicz.github.json.GitHubJsonModule;
 }

@@ -16,8 +16,8 @@ import java.util.Optional;
  * from GitHub's rate limit therefore holds across the JWTs that follow it.
  *
  * <p>A 401 is never renewed: signing a new JWT for the same app cannot fix a rejected one, so
- * {@link #isRenewableAfterRejection(Authentication)} is always {@code false} and the 401 is the result of the call. The
- * {@code toString} shows only the app id, never the key or a JWT.
+ * {@link #canRenew(Authentication)} is always {@code false} and the 401 is the result of the call. The {@code toString}
+ * shows only the app id, never the key or a JWT.
  */
 final class DefaultGitHubAppAuthenticationProvider implements GitHubAppAuthenticationProvider {
 

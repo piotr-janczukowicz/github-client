@@ -11,13 +11,13 @@ import org.junit.jupiter.params.provider.Arguments;
 class GitHubLexicalFallbackReasonTest extends BaseWireEnumTest<GitHubLexicalFallbackReason> {
 
     @Override
-    protected Function<@Nullable String, GitHubLexicalFallbackReason> fromWire() {
-        return GitHubLexicalFallbackReason::fromWire;
+    protected Function<@Nullable String, GitHubLexicalFallbackReason> of() {
+        return GitHubLexicalFallbackReason::of;
     }
 
     @Override
-    protected Function<GitHubLexicalFallbackReason, String> wireValue() {
-        return GitHubLexicalFallbackReason::wireValue;
+    protected Function<GitHubLexicalFallbackReason, String> value() {
+        return GitHubLexicalFallbackReason::value;
     }
 
     @Override

@@ -23,6 +23,6 @@ public record GitHubSearchEnvelope<T>(
 
     public GitHubSearchEnvelope {
         items = ListUtils.copyOf(items, "items");
-        lexicalFallbackReasons = ListUtils.copyOrNull(lexicalFallbackReasons);
+        lexicalFallbackReasons = ListUtils.copy(lexicalFallbackReasons);
     }
 }

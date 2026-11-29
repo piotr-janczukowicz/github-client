@@ -9,7 +9,6 @@ import java.time.Duration;
 import java.util.Optional;
 import java.util.OptionalLong;
 
-/** Reads the interval that GitHub advises between polls of a resource. */
 public final class GitHubPollInterval {
 
     private GitHubPollInterval() {

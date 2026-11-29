@@ -16,9 +16,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public abstract class BaseWireEnumTest<E extends Enum<E>> {
 
-    protected abstract Function<@Nullable String, E> fromWire();
+    protected abstract Function<@Nullable String, E> of();
 
-    protected abstract Function<E, String> wireValue();
+    protected abstract Function<E, String> value();
 
     protected abstract E unrecognized();
 
@@ -26,31 +26,31 @@ public abstract class BaseWireEnumTest<E extends Enum<E>> {
 
     @ParameterizedTest
     @MethodSource("knownValues")
-    public void fromWire_shouldReturnConstant_whenKnownValue(final String wire, final E value) {
-        final E decoded = fromWire().apply(wire);
+    public void of_shouldReturnConstant_whenKnownValue(final String wire, final E value) {
+        final E decoded = of().apply(wire);
 
         assertSoftly(softly -> {
             softly.assertThat(decoded).isEqualTo(value);
-            softly.assertThat(wireValue().apply(decoded)).isEqualTo(wire);
+            softly.assertThat(value().apply(decoded)).isEqualTo(wire);
         });
     }
 
     @Test
-    public void fromWire_shouldThrow_whenValueNull() {
-        final Throwable thrown = catchThrowable(() -> fromWire().apply(null));
+    public void of_shouldThrow_whenValueNull() {
+        final Throwable thrown = catchThrowable(() -> of().apply(null));
 
         assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("value");
     }
 
     @Test
-    public void fromWire_shouldReturnUnrecognized_whenValueNotKnown() {
+    public void of_shouldReturnUnrecognized_whenValueNotKnown() {
         final String wire = "brand_new_value";
 
-        final E decoded = fromWire().apply(wire);
+        final E decoded = of().apply(wire);
 
         assertSoftly(softly -> {
             softly.assertThat(decoded).isEqualTo(unrecognized());
-            softly.assertThat(wireValue().apply(decoded)).isEqualTo("unrecognized");
+            softly.assertThat(value().apply(decoded)).isEqualTo("unrecognized");
         });
     }
 }

@@ -53,14 +53,14 @@ public final class GitHubClientSupport {
         return client.execute(HttpCall.get(path).withQuery(query).withHeaders(overlayHeaders), Set.of(), false);
     }
 
-    public static URI redirectLocation(final GitHubClient client, final String path, final HttpHeaders overlayHeaders)
+    public static URI location(final GitHubClient client, final String path, final HttpHeaders overlayHeaders)
             throws IOException {
-        return TestClients.caller(client).redirectLocation(HttpCall.get(path).withHeaders(overlayHeaders));
+        return TestClients.caller(client).location(HttpCall.get(path).withHeaders(overlayHeaders));
     }
 
-    public static URI redirectLocation(final GitHubClient client, final URI uri, final HttpHeaders overlayHeaders)
+    public static URI location(final GitHubClient client, final URI uri, final HttpHeaders overlayHeaders)
             throws IOException {
-        return TestClients.caller(client).redirectLocation(HttpCall.get(uri).withHeaders(overlayHeaders));
+        return TestClients.caller(client).location(HttpCall.get(uri).withHeaders(overlayHeaders));
     }
 
     public static HttpResponse send(final GitHubClient client, final HttpMethod method, final String path)

@@ -1,5 +1,6 @@
 package io.github.piotr_janczukowicz.github.client.app;
 
+import static io.github.piotr_janczukowicz.util.ValidationUtils.requireAtLeast;
 import static io.github.piotr_janczukowicz.util.ValidationUtils.requireExactlyOne;
 import static io.github.piotr_janczukowicz.util.ValidationUtils.requireNonNegative;
 import static io.github.piotr_janczukowicz.util.ValidationUtils.requireNonNull;
@@ -62,7 +63,7 @@ public final class GitHubInstallationAuthConfiguration {
      *
      * @return app id
      */
-    public String appId() {
+    String appId() {
         return appId;
     }
 
@@ -71,7 +72,7 @@ public final class GitHubInstallationAuthConfiguration {
      *
      * @return RSA private key
      */
-    public PrivateKey privateKey() {
+    PrivateKey privateKey() {
         return privateKey;
     }
 
@@ -80,7 +81,7 @@ public final class GitHubInstallationAuthConfiguration {
      *
      * @return installation id, positive
      */
-    public long installationId() {
+    long installationId() {
         return installationId;
     }
 
@@ -89,7 +90,7 @@ public final class GitHubInstallationAuthConfiguration {
      *
      * @return refresh margin, not negative
      */
-    public Duration refreshMargin() {
+    Duration refreshMargin() {
         return refreshMargin;
     }
 
@@ -98,7 +99,7 @@ public final class GitHubInstallationAuthConfiguration {
      *
      * @return initial failure backoff, positive
      */
-    public Duration initialFailureBackoff() {
+    Duration initialFailureBackoff() {
         return initialFailureBackoff;
     }
 
@@ -107,7 +108,7 @@ public final class GitHubInstallationAuthConfiguration {
      *
      * @return maximum failure backoff, not shorter than the initial one
      */
-    public Duration maxFailureBackoff() {
+    Duration maxFailureBackoff() {
         return maxFailureBackoff;
     }
 
@@ -116,7 +117,7 @@ public final class GitHubInstallationAuthConfiguration {
      *
      * @return minimum age, not negative
      */
-    public Duration minRenewInterval() {
+    Duration minRenewInterval() {
         return minRenewInterval;
     }
 
@@ -129,7 +130,6 @@ public final class GitHubInstallationAuthConfiguration {
         return scope;
     }
 
-    /** Builds a {@link GitHubInstallationAuthConfiguration}. */
     public static final class Builder {
         private @Nullable String appId;
         private @Nullable PrivateKey privateKey;
@@ -268,14 +268,8 @@ public final class GitHubInstallationAuthConfiguration {
          * @throws IllegalArgumentException if {@code initial} is not positive or {@code max} is shorter
          */
         public Builder failureBackoff(final Duration initial, final Duration max) {
-            requireNonNull(initial, "initial");
-            requireNonNull(max, "max");
-            if (initial.isZero() || initial.isNegative()) {
-                throw new IllegalArgumentException("initial backoff must be positive");
-            }
-            if (max.compareTo(initial) < 0) {
-                throw new IllegalArgumentException("max backoff must not be shorter than the initial backoff");
-            }
+            requirePositive(initial, "initial");
+            requireAtLeast(requireNonNull(max, "max"), initial, "max");
             this.initialFailureBackoff = initial;
             this.maxFailureBackoff = max;
             return this;
@@ -284,7 +278,7 @@ public final class GitHubInstallationAuthConfiguration {
         /**
          * How long a token must have been cached before a 401 renews it. A 401 for a younger token is returned to the
          * caller, see
-         * {@link GitHubInstallationAuthenticationProvider#isRenewableAfterRejection(io.github.piotr_janczukowicz.http.client.authentication.Authentication)}.
+         * {@link GitHubInstallationAuthenticationProvider#canRenew(io.github.piotr_janczukowicz.http.client.authentication.Authentication)}.
          * Defaults to 10 seconds; zero renews on every 401.
          *
          * @param minRenewInterval minimum age of a rejected token, not negative

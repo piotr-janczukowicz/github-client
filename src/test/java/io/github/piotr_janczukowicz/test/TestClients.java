@@ -2,8 +2,8 @@ package io.github.piotr_janczukowicz.test;
 
 import io.github.piotr_janczukowicz.github.client.GitHubCaller;
 import io.github.piotr_janczukowicz.github.client.GitHubClient;
+import io.github.piotr_janczukowicz.github.client.GitHubClientConfiguration;
 import io.github.piotr_janczukowicz.github.client.TestGitHubClients;
-import io.github.piotr_janczukowicz.http.client.HttpClientConfiguration;
 import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProvider;
 import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProviders;
 import io.github.piotr_janczukowicz.http.transport.HttpTransport;
@@ -29,11 +29,11 @@ public final class TestClients {
         return AuthenticationProviders.bearer(TOKEN);
     }
 
-    public static HttpClientConfiguration.Builder configurationBuilder(final URI baseUri) {
-        return HttpClientConfiguration.builder(baseUri);
+    public static GitHubClientConfiguration.Builder configurationBuilder(final URI baseUri) {
+        return GitHubClientConfiguration.builder().baseUri(baseUri);
     }
 
-    public static HttpClientConfiguration configuration(final URI baseUri) {
+    public static GitHubClientConfiguration configuration(final URI baseUri) {
         return configurationBuilder(baseUri).build();
     }
 

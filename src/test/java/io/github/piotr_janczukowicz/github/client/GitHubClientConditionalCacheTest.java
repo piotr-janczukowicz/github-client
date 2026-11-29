@@ -31,6 +31,7 @@ import io.github.piotr_janczukowicz.http.HttpResponse;
 import io.github.piotr_janczukowicz.http.HttpStatus;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
 import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProviders;
+import io.github.piotr_janczukowicz.http.transport.ConditionalCacheConfiguration;
 import io.github.piotr_janczukowicz.http.transport.HttpTransport;
 import io.github.piotr_janczukowicz.json.JsonType;
 import io.github.piotr_janczukowicz.json.JsonTypes;
@@ -118,7 +119,7 @@ class GitHubClientConditionalCacheTest {
 
         assertSoftly(softly -> {
             softly.assertThat(thrown).isInstanceOf(GitHubRateLimitException.class);
-            softly.assertThat(((GitHubRateLimitException) thrown).isClientSideBlock())
+            softly.assertThat(((GitHubRateLimitException) thrown).isBlockedLocally())
                     .isTrue();
         });
         verify(transport, times(2)).execute(any());
@@ -163,7 +164,8 @@ class GitHubClientConditionalCacheTest {
                 .thenReturn(page(HttpStatus.OK.code(), "{}", ETAG, ETAG_VALUE))
                 .thenReturn(page(HttpStatus.OK.code(), "{}"));
         final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
-                .conditionalCacheMaxEntries(1)
+                .conditionalCache(
+                        ConditionalCacheConfiguration.builder().maxEntries(1).build())
                 .build();
         final GitHubClient client = TestGitHubClients.defaultStack(transport, configuration);
         try (client) {
@@ -184,7 +186,8 @@ class GitHubClientConditionalCacheTest {
                 .thenReturn(page(HttpStatus.OK.code(), "{\"a\":1}", ETAG, ETAG_VALUE))
                 .thenReturn(page(HttpStatus.OK.code(), "{\"a\":1}"));
         final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
-                .conditionalCacheMaxBodyBytes(4)
+                .conditionalCache(
+                        ConditionalCacheConfiguration.builder().maxBodyBytes(4).build())
                 .build();
         final GitHubClient client = TestGitHubClients.defaultStack(transport, configuration);
         try (client) {

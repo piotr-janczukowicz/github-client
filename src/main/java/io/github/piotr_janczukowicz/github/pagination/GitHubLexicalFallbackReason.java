@@ -4,11 +4,8 @@ import static io.github.piotr_janczukowicz.util.ValidationUtils.requireNonNull;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
-import io.github.piotr_janczukowicz.openapi.model.CatalogSchema;
 import io.github.piotr_janczukowicz.util.EnumUtils;
 
-/** Reason semantic or hybrid issue search fell back to lexical search. */
-@CatalogSchema("operations/search/issues-and-pull-requests/200/properties/lexical_fallback_reason/items")
 public enum GitHubLexicalFallbackReason {
     NO_TEXT_TERMS("no_text_terms"),
     QUOTED_TEXT("quoted_text"),
@@ -18,27 +15,26 @@ public enum GitHubLexicalFallbackReason {
     SERVER_ERROR("server_error"),
     ONLY_NON_SEMANTIC_FIELDS_REQUESTED("only_non_semantic_fields_requested"),
     SERVICE_UNAVAILABLE("service_unavailable"),
-    /** A value this library version does not know. */
     UNRECOGNIZED("unrecognized");
 
-    private static final EnumUtils.WireIndex<GitHubLexicalFallbackReason> WIRE_INDEX =
-            EnumUtils.index(GitHubLexicalFallbackReason.class, GitHubLexicalFallbackReason::wireValue);
+    private static final EnumUtils.ValueIndex<GitHubLexicalFallbackReason> VALUE_INDEX =
+            EnumUtils.index(GitHubLexicalFallbackReason.class, GitHubLexicalFallbackReason::value);
 
-    private final String wireValue;
+    private final String value;
 
-    GitHubLexicalFallbackReason(final String wireValue) {
-        this.wireValue = wireValue;
+    GitHubLexicalFallbackReason(final String value) {
+        this.value = value;
     }
 
     @JsonValue
-    public String wireValue() {
-        return wireValue;
+    public String value() {
+        return value;
     }
 
     @JsonCreator
-    public static GitHubLexicalFallbackReason fromWire(final String value) {
+    public static GitHubLexicalFallbackReason of(final String value) {
         requireNonNull(value, "value");
 
-        return WIRE_INDEX.fromWire(value, UNRECOGNIZED);
+        return VALUE_INDEX.of(value, UNRECOGNIZED);
     }
 }

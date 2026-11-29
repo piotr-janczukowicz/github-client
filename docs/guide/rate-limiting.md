@@ -92,16 +92,18 @@ Defaults: 64 entries, 1 MiB per body and 4 MiB in all. Each limit is at least 1.
 
 ```java
 GitHubClientConfiguration.builder()
-        .conditionalCacheMaxEntries(256)
-        .conditionalCacheMaxBodyBytes(2 * 1024 * 1024)
-        .conditionalCacheMaxBytes(16L * 1024 * 1024)
+        .conditionalCache(ConditionalCacheConfiguration.builder()
+                .maxEntries(256)
+                .maxBodyBytes(2 * 1024 * 1024)
+                .maxBytes(16L * 1024 * 1024)
+                .build())
         .build();
 ```
 
 ## Polling
 
 If you poll a resource, wait at least the interval the server asks for. `GitHubPollInterval.of(result)` reads
-`x-poll-interval` of a `caller.fetchResult(...)` result as a `Duration`, and is empty when the header is missing, negative
+`x-poll-interval` of a `caller.fetchWithResponse(...)` result as a `Duration`, and is empty when the header is missing, negative
 or not a whole number of seconds.
 
 ## Concurrency and pacing

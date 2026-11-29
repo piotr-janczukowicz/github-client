@@ -23,9 +23,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.piotr_janczukowicz.github.client.pagination.GitHubListSpec;
+import io.github.piotr_janczukowicz.github.pagination.GitHubIssueSearchType;
+import io.github.piotr_janczukowicz.github.pagination.GitHubLexicalFallbackReason;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPage;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageNumberRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequest;
@@ -50,6 +53,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.JsonNode;
 
 @UnitTest
@@ -366,27 +370,27 @@ class GitHubResourceApiTest {
     }
 
     @Test
-    void redirectLocation_shouldReturnLocation_whenResponseIsFound() throws Exception {
+    void location_shouldReturnLocation_whenResponseIsFound() throws Exception {
         when(transport.execute(any()))
                 .thenReturn(HttpResponses.of(
                         HttpStatus.FOUND.code(),
                         Map.of(LOCATION, List.of("https://codeload.github.com/octocat/Hello-World/tar.gz/main")),
                         HttpBody.absent()));
 
-        final URI location = caller.redirectLocation(api.get(REPOS_OCTOCAT_TARBALL));
+        final URI location = caller.location(api.get(REPOS_OCTOCAT_TARBALL));
 
         assertThat(location).hasToString("https://codeload.github.com/octocat/Hello-World/tar.gz/main");
     }
 
     @Test
-    void redirectLocation_shouldSendVersionHeader_whenCalled() throws Exception {
+    void location_shouldSendVersionHeader_whenCalled() throws Exception {
         when(transport.execute(any()))
                 .thenReturn(HttpResponses.of(
                         HttpStatus.FOUND.code(),
                         Map.of(LOCATION, List.of("https://codeload.github.com/octocat/Hello-World/tar.gz/main")),
                         HttpBody.absent()));
 
-        caller.redirectLocation(api.get(REPOS_OCTOCAT_TARBALL));
+        caller.location(api.get(REPOS_OCTOCAT_TARBALL));
 
         assertVersionHeader(singleRequest(transport));
     }
@@ -409,35 +413,60 @@ class GitHubResourceApiTest {
 
     @ParameterizedTest
     @MethodSource("emptySuccessBodies")
-    void fetchTextOrEmpty_shouldReturnEmptyText_whenSuccessBodyIsEmpty(final HttpBody body) throws Exception {
+    void findText_shouldReturnEmptyText_whenSuccessBodyIsEmpty(final HttpBody body) throws Exception {
         when(transport.execute(any())).thenReturn(HttpResponses.of(HttpStatus.OK.code(), Map.of(), body));
 
-        final Optional<String> text = api.fetchTextOrEmpty(api.get(REPOS_ONE), "application/vnd.github.diff");
+        final Optional<String> text = api.findText(api.get(REPOS_ONE), "application/vnd.github.diff");
 
         assertThat(text).contains("");
     }
 
     @Test
-    void fetchTextOrEmpty_shouldDecodeWithCharset_whenContentTypeNamesCharset() throws Exception {
+    void findText_shouldDecodeWithCharset_whenContentTypeNamesCharset() throws Exception {
         when(transport.execute(any()))
                 .thenReturn(HttpResponses.of(
                         HttpStatus.OK.code(),
                         Map.of(CONTENT_TYPE, List.of("text/plain; charset=ISO-8859-1")),
                         HttpBody.of("café".getBytes(StandardCharsets.ISO_8859_1))));
 
-        final Optional<String> text = api.fetchTextOrEmpty(api.get(REPOS_ONE), "application/vnd.github.diff");
+        final Optional<String> text = api.findText(api.get(REPOS_ONE), "application/vnd.github.diff");
 
         assertThat(text).contains("café");
     }
 
     @Test
-    void fetchTextOrEmpty_shouldReturnEmpty_whenResponseIsNotFound() throws Exception {
+    void findText_shouldReturnEmpty_whenResponseIsNotFound() throws Exception {
         when(transport.execute(any()))
                 .thenReturn(HttpResponses.of(HttpStatus.NOT_FOUND.code(), Map.of(), HttpBody.absent()));
 
-        final Optional<String> text = api.fetchTextOrEmpty(api.get(REPOS_ONE), "application/vnd.github.diff");
+        final Optional<String> text = api.findText(api.get(REPOS_ONE), "application/vnd.github.diff");
 
         assertThat(text).isEmpty();
+    }
+
+    @Test
+    void findText_shouldSendTheCallAsGiven_whenNoMediaTypeGiven() throws Exception {
+        when(transport.execute(any()))
+                .thenReturn(HttpResponses.of(
+                        HttpStatus.OK.code(), Map.of(), HttpBody.of("diff".getBytes(StandardCharsets.UTF_8))));
+
+        final Optional<String> text =
+                api.findText(api.get(REPOS_ONE).withHeader(ACCEPT, "application/vnd.github.patch"));
+
+        final ArgumentCaptor<HttpRequest> captor = ArgumentCaptor.forClass(HttpRequest.class);
+        verify(transport).execute(captor.capture());
+        assertSoftly(softly -> {
+            softly.assertThat(text).contains("diff");
+            softly.assertThat(captor.getValue().headers().get(ACCEPT)).contains("application/vnd.github.patch");
+        });
+    }
+
+    @Test
+    void findText_shouldReturnEmpty_whenNoMediaTypeGivenAndResponseIsNotFound() throws Exception {
+        when(transport.execute(any()))
+                .thenReturn(HttpResponses.of(HttpStatus.NOT_FOUND.code(), Map.of(), HttpBody.absent()));
+
+        assertThat(api.findText(api.get(REPOS_ONE))).isEmpty();
     }
 
     private static Stream<HttpBody> emptySuccessBodies() {
@@ -511,5 +540,125 @@ class GitHubResourceApiTest {
                 GitHubListSpec.pages(JsonTypes.listOf(String.class)));
 
         assertThat(page.items()).containsExactly("a", "b");
+    }
+
+    @Test
+    void pageList_shouldReturnTheFirstPage_whenGivenASpec() throws Exception {
+        when(transport.execute(any()))
+                .thenReturn(HttpResponses.of(
+                        HttpStatus.OK.code(), Map.of(), HttpBody.of("[\"a\",\"b\"]".getBytes(StandardCharsets.UTF_8))));
+
+        final GitHubPage<String> page = api.pageList(
+                REPOS,
+                Map.of(),
+                GitHubPageNumberRequest.of(1, 10),
+                GitHubListSpec.pages(JsonTypes.listOf(String.class)));
+
+        final HttpRequest sent = singleRequest(transport);
+        assertSoftly(softly -> {
+            softly.assertThat(page.items()).containsExactly("a", "b");
+            softly.assertThat(sent.headers().get(API_VERSION)).contains(GitHubClient.API_VERSION);
+        });
+    }
+
+    @Test
+    void pageList_shouldReadTheSearchEnvelope_whenTheSpecIsASearch() throws Exception {
+        when(transport.execute(any())).thenReturn(ok("""
+                        {"total_count":7,"incomplete_results":true,"search_type":"hybrid",
+                         "lexical_fallback_reason":["quoted_text"],"items":[{"name":"ruby"},{"name":"java"}]}
+                        """));
+        final GitHubListSpec<String> spec = GitHubListSpec.search(
+                JsonNode.class,
+                body -> body.get("items")
+                        .valueStream()
+                        .map(item -> item.get("name").asString())
+                        .toList(),
+                body -> body.get("total_count").asInt(),
+                body -> body.get("incomplete_results").asBoolean(),
+                body -> GitHubIssueSearchType.of(body.get("search_type").asString()),
+                body -> List.of(GitHubLexicalFallbackReason.QUOTED_TEXT));
+
+        final GitHubPage<String> page =
+                api.pageList(SEARCH_TOPICS, Map.of("q", "ruby"), GitHubPageNumberRequest.of(1, 2), spec);
+
+        assertSoftly(softly -> {
+            softly.assertThat(page.items()).containsExactly("ruby", "java");
+            softly.assertThat(page.totalCount()).isEqualTo(7);
+            softly.assertThat(page.isIncomplete()).isTrue();
+            softly.assertThat(page.searchType()).isEqualTo(GitHubIssueSearchType.HYBRID);
+            softly.assertThat(page.lexicalFallbackReasons()).containsExactly(GitHubLexicalFallbackReason.QUOTED_TEXT);
+        });
+    }
+
+    @Test
+    void pageList_shouldLeaveTheIssueFieldsEmpty_whenTheSearchSpecNamesNone() throws Exception {
+        when(transport.execute(any())).thenReturn(ok("""
+                        {"total_count":1,"incomplete_results":false,"items":[{"name":"ruby"}]}
+                        """));
+        final GitHubListSpec<String> spec = GitHubListSpec.search(
+                JsonNode.class,
+                body -> body.get("items")
+                        .valueStream()
+                        .map(item -> item.get("name").asString())
+                        .toList(),
+                body -> body.get("total_count").asInt(),
+                body -> body.get("incomplete_results").asBoolean());
+
+        final GitHubPage<String> page =
+                api.pageList(SEARCH_TOPICS, Map.of("q", "ruby"), GitHubPageRequest.byPage(), spec);
+
+        assertSoftly(softly -> {
+            softly.assertThat(page.items()).containsExactly("ruby");
+            softly.assertThat(page.isIncomplete()).isFalse();
+            softly.assertThat(page.searchType()).isNull();
+            softly.assertThat(page.lexicalFallbackReasons()).isEmpty();
+        });
+    }
+
+    @Test
+    void pageList_shouldThrow_whenASearchSpecGetsACursorRequest() {
+        final GitHubListSpec<String> spec =
+                GitHubListSpec.search(JsonNode.class, body -> List.of(), body -> 0, body -> false);
+
+        final Throwable thrown = catchThrowable(
+                () -> api.pageList(SEARCH_TOPICS, Map.of("q", "ruby"), GitHubPageRequest.byCursor(), spec));
+
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("cursor");
+    }
+
+    @Test
+    void pageList_shouldThrow_whenSpecNull() {
+        final Throwable thrown = catchThrowable(
+                () -> api.pageList(REPOS, Map.of(), GitHubPageRequest.byPage(), (GitHubListSpec<String>) null));
+
+        assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("spec");
+    }
+
+    @Test
+    void fetchText_shouldDecodeWithCharset_whenContentTypeNamesCharset() throws Exception {
+        when(transport.execute(any()))
+                .thenReturn(HttpResponses.of(
+                        HttpStatus.OK.code(),
+                        Map.of(CONTENT_TYPE, List.of("text/plain; charset=ISO-8859-1")),
+                        HttpBody.of("café".getBytes(StandardCharsets.ISO_8859_1))));
+
+        final String text = api.fetchText(api.get(REPOS_ONE));
+
+        assertThat(text).isEqualTo("café");
+    }
+
+    @ParameterizedTest
+    @MethodSource("emptySuccessBodies")
+    void fetchText_shouldReturnEmptyText_whenSuccessBodyIsEmpty(final HttpBody body) throws Exception {
+        when(transport.execute(any())).thenReturn(HttpResponses.of(HttpStatus.OK.code(), Map.of(), body));
+
+        assertThat(api.fetchText(api.get(REPOS_ONE))).isEmpty();
+    }
+
+    @Test
+    void fetchText_shouldThrow_whenCallNull() {
+        final Throwable thrown = catchThrowable(() -> api.fetchText(null));
+
+        assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("call");
     }
 }

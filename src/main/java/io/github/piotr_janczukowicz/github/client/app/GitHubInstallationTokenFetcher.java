@@ -45,7 +45,7 @@ final class GitHubInstallationTokenFetcher {
         final HttpCall call = scope.isEmpty() ? post : caller.json(post, scope);
         final HttpResult<InstallationToken> result;
         try {
-            result = caller.fetchResult(call, InstallationToken.class);
+            result = caller.fetchWithResponse(call, InstallationToken.class);
         } catch (final IOException transportFailure) {
             throw new UncheckedIOException("could not fetch an installation token", transportFailure);
         }
@@ -85,7 +85,6 @@ final class GitHubInstallationTokenFetcher {
         return new GitHubInstallationTokenCache.CachedToken(token, fetchedAt, expiresAt, refreshAt);
     }
 
-    /** Token response of GitHub; package-private so that its redacting {@code toString} can be tested. */
     record InstallationToken(
             @Nullable String token, @Nullable Instant expiresAt) {
 

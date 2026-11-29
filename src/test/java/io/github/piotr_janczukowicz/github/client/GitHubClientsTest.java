@@ -23,11 +23,12 @@ import io.github.piotr_janczukowicz.http.HttpResponse;
 import io.github.piotr_janczukowicz.http.HttpStatus;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
 import io.github.piotr_janczukowicz.http.client.HttpCallObserver;
-import io.github.piotr_janczukowicz.http.client.HttpClientConfiguration;
 import io.github.piotr_janczukowicz.http.transport.HttpTransport;
 import io.github.piotr_janczukowicz.http.transport.HttpTransportConfiguration;
 import io.github.piotr_janczukowicz.http.transport.HttpTransports;
+import io.github.piotr_janczukowicz.http.transport.RateLimitDetector;
 import io.github.piotr_janczukowicz.http.transport.RetryConfiguration;
+import io.github.piotr_janczukowicz.http.transport.RetryingHttpTransport;
 import io.github.piotr_janczukowicz.pagination.PaginationConfiguration;
 import io.github.piotr_janczukowicz.test.TestClients;
 import io.github.piotr_janczukowicz.test.TestHosts;
@@ -55,7 +56,8 @@ import org.junit.jupiter.api.parallel.Isolated;
 class GitHubClientsTest {
 
     private static final URI API = URI.create("https://api.github.com/");
-    private static final HttpClientConfiguration CONFIGURATION = TestClients.configuration(API);
+    private static final GitHubClientConfiguration CONFIGURATION =
+            GitHubClientConfiguration.builder().baseUri(API).build();
     private static final HttpCall USER = HttpCall.get("/user");
     private static final HttpCall POST_ISSUE = HttpCall.of(HttpMethod.POST, "/repos/owner/repo/issues");
     private static final Duration PACED_INTERVAL = Duration.ofMillis(300);
@@ -111,7 +113,7 @@ class GitHubClientsTest {
     @Test
     void create_shouldExposeFlavorAndVersion_whenConfigurationIsGhes() {
         final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
-                .configuration(HttpClientConfiguration.of(TestHosts.GHES))
+                .baseUri(TestHosts.GHES)
                 .flavor(GitHubFlavor.GHES)
                 .ghesVersion(new GhesVersion(3, 22))
                 .build();
@@ -159,8 +161,8 @@ class GitHubClientsTest {
 
     @Test
     void create_shouldRefusePlainHttp_whenBaseUriIsNotLoopback() {
-        final HttpClientConfiguration plain = HttpClientConfiguration.builder(
-                        URI.create("http://ghe.example.test/api/v3/"))
+        final GitHubClientConfiguration plain = GitHubClientConfiguration.builder()
+                .baseUri(URI.create("http://ghe.example.test/api/v3/"))
                 .build();
 
         final Throwable thrown =
@@ -171,8 +173,8 @@ class GitHubClientsTest {
 
     @Test
     void create_shouldRejectNullSettings_whenConfigurationIsNull() {
-        final Throwable thrown = catchThrowable(() ->
-                GitHubClients.create(TestClients.auth(), TestClients.USER_AGENT, (GitHubClientConfiguration) null));
+        final Throwable thrown =
+                catchThrowable(() -> GitHubClients.create(TestClients.auth(), TestClients.USER_AGENT, null));
 
         assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("configuration");
     }
@@ -217,11 +219,9 @@ class GitHubClientsTest {
 
     @Test
     void createTokenClient_shouldRejectUserAgentDefaultHeader_whenDefaultHeaderSetByClient() {
-        final HttpClientConfiguration withUserAgent = HttpClientConfiguration.builder(API)
+        final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
                 .defaultHeaders(HttpHeaders.of(USER_AGENT, "other-agent/2.0"))
                 .build();
-        final GitHubClientConfiguration configuration =
-                GitHubClientConfiguration.builder().configuration(withUserAgent).build();
 
         final Throwable thrown = catchThrowable(
                 () -> GitHubClients.createTokenClient(TestClients.auth(), TestClients.USER_AGENT, configuration));
@@ -232,11 +232,9 @@ class GitHubClientsTest {
     @Test
     void assemble_shouldCloseTransport_whenDefaultHeaderSetByClient() {
         final HttpTransport transport = HttpTransportMocks.mock();
-        final HttpClientConfiguration withVersion = HttpClientConfiguration.builder(API)
+        final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
                 .defaultHeaders(HttpHeaders.of(API_VERSION, "2022-11-28"))
                 .build();
-        final GitHubClientConfiguration configuration =
-                GitHubClientConfiguration.builder().configuration(withVersion).build();
 
         final Throwable thrown = catchThrowable(() -> ClientStacks.assemble(
                 transport,
@@ -270,8 +268,7 @@ class GitHubClientsTest {
     void assemble_shouldCloseTransport_whenBuildRefusesPlainHttp() {
         final HttpTransport transport = HttpTransportMocks.mock();
         final GitHubClientConfiguration plain = GitHubClientConfiguration.builder()
-                .configuration(HttpClientConfiguration.builder(URI.create("http://ghe.example.test/api/v3/"))
-                        .build())
+                .baseUri(URI.create("http://ghe.example.test/api/v3/"))
                 .build();
         final DefaultGitHubClient.Builder builder = ClientStacks.assemble(
                 transport,
@@ -301,7 +298,7 @@ class GitHubClientsTest {
             exchange.sendResponseHeaders(200, -1);
         })) {
             final GitHubClient client = TestGitHubClients.defaultStack(
-                    HttpTransports.okHttp(), local(server).build());
+                    HttpTransports.create(), local(server).build());
             final ExecutorService executor = Executors.newFixedThreadPool(callers);
             final List<Future<HttpResponse>> results = new ArrayList<>();
 
@@ -342,7 +339,7 @@ class GitHubClientsTest {
                             .maxConcurrentRequests(10)
                             .build())
                     .build();
-            final GitHubClient client = TestGitHubClients.defaultStack(HttpTransports.okHttp(), ten);
+            final GitHubClient client = TestGitHubClients.defaultStack(HttpTransports.create(), ten);
             final ExecutorService executor = Executors.newFixedThreadPool(callers);
             final List<Future<HttpResponse>> results = new ArrayList<>();
 
@@ -512,8 +509,9 @@ class GitHubClientsTest {
         }
     }
 
-    private static HttpTransport retryingOver(final HttpTransport delegate, final RetryConfiguration retry) {
-        return ClientStacks.retrying(delegate, retry);
+    private static HttpTransport retryingOver(
+            final HttpTransport delegate, final RetryConfiguration retry, final RateLimitDetector detector) {
+        return new RetryingHttpTransport(delegate, retry, detector);
     }
 
     private static List<HttpMethod> methods(final ScriptedTransport transport) {
@@ -521,9 +519,7 @@ class GitHubClientsTest {
     }
 
     private static GitHubClientConfiguration.Builder local(final ScriptedHttpServer server) {
-        return GitHubClientConfiguration.builder()
-                .configuration(HttpClientConfiguration.builder(server.uri()).build())
-                .allowInsecureHttp(true);
+        return GitHubClientConfiguration.builder().baseUri(server.uri()).allowInsecureHttp(true);
     }
 
     @Test

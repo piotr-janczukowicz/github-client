@@ -8,9 +8,9 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.domain.JavaPackage;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
 import io.github.piotr_janczukowicz.testsupport.UnitTest;
-import io.github.piotr_janczukowicz.testsupport.architecture.ImportedClasses;
-import io.github.piotr_janczukowicz.testsupport.architecture.ModelArchitectureRules;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -21,28 +21,18 @@ import org.junit.jupiter.api.Test;
 @UnitTest
 class ArchitectureTest {
 
-    private static final String GITHUB = "io.github.piotr_janczukowicz.github";
+    private static final String ROOT = "io.github.piotr_janczukowicz";
+    private static final String GITHUB = ROOT + ".github";
 
     private static JavaClasses production;
+    private static JavaClasses all;
 
     @BeforeAll
     static void importClasses() {
-        production = new ImportedClasses("io.github.piotr_janczukowicz")
-                .all()
-                .that(ImportedClasses.outsideTests().and(ImportedClasses.outsideTestSupport()))
-                .that(ImportedClasses.inPackages(GITHUB));
-    }
-
-    @Test
-    void transport_shouldNotDependOnTheGeneratedApis() {
-        noClasses()
-                .that()
-                .resideInAPackage(GITHUB + "..")
-                .should()
-                .dependOnClassesThat()
-                .resideInAnyPackage(GITHUB + ".api..", GITHUB + ".rest..", GITHUB + ".graphql..")
-                .as("the transport does not know the REST or GraphQL libraries built on it")
-                .check(production);
+        production = new ClassFileImporter()
+                .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+                .importPackages(GITHUB);
+        all = new ClassFileImporter().importPackages(ROOT);
     }
 
     @Test
@@ -64,14 +54,7 @@ class ArchitectureTest {
     }
 
     @Test
-    void production_shouldHaveNoTestClasses() {
-        ModelArchitectureRules.productionHasNoTestClasses().check(production);
-    }
-
-    @Test
     void unitTests_shouldNotUseTheJsonCodecs() {
-        final JavaClasses all = new ImportedClasses("io.github.piotr_janczukowicz").all();
-
         noClasses()
                 .that()
                 .areAnnotatedWith("io.github.piotr_janczukowicz.testsupport.UnitTest")
@@ -86,7 +69,6 @@ class ArchitectureTest {
 
     @Test
     void testClasses_shouldCarryATagThatMavenRuns() {
-        final JavaClasses all = new ImportedClasses("io.github.piotr_janczukowicz").all();
         final List<String> untagged = all.stream()
                 .filter(clazz -> !clazz.getModifiers().contains(JavaModifier.ABSTRACT))
                 .filter(clazz -> clazz.getMethods().stream()

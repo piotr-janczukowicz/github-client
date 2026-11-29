@@ -58,7 +58,6 @@ public record GitHubRateLimitInfo(
         Instant observedAt)
         implements Serializable {
 
-    /** How long a secondary limit that names no wait asks to be waited out, as GitHub's docs require at least. */
     public static final Duration DEFAULT_SECONDARY_WAIT = Duration.ofSeconds(60);
 
     public GitHubRateLimitInfo {
@@ -133,7 +132,7 @@ public record GitHubRateLimitInfo(
      * @return the wait, {@link Duration#ZERO} when {@link #retryAt()} has passed
      * @throws NullPointerException if {@code now} is {@code null}
      */
-    public Duration waitFrom(final Instant now) {
+    public Duration untilRetry(final Instant now) {
         requireNonNull(now, "now");
         final Duration wait = Duration.between(now, retryAt());
         return wait.isNegative() ? Duration.ZERO : wait;
@@ -149,7 +148,7 @@ public record GitHubRateLimitInfo(
     public String describe() {
         final String resourcePart = resource == null ? "" : "; resource " + resource;
         return (kind == Kind.PRIMARY ? "primary" : "secondary") + " rate limit" + resourcePart + "; retry at "
-                + retryAt() + ", in " + waitFrom(observedAt).toSeconds() + " s";
+                + retryAt() + ", in " + untilRetry(observedAt).toSeconds() + " s";
     }
 
     // The later of two optional instants; a minute from now when there are none.
@@ -171,7 +170,6 @@ public record GitHubRateLimitInfo(
         return DateTimeUtils.tryPlus(instant, amount).orElse(Instant.MAX);
     }
 
-    /** Rate-limit class: remaining quota exhausted versus retry/backoff. */
     public enum Kind {
         PRIMARY,
         SECONDARY

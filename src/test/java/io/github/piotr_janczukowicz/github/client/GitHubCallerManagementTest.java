@@ -118,9 +118,12 @@ class GitHubCallerManagementTest {
     @Test
     void management_shouldThrow_whenFlavorIsCloud() {
         final GitHubClient client = DefaultGitHubClient.builder(
-                        HttpTransportMocks.mock(), TestClients.configuration(TestHosts.GHES), TestClients.auth())
+                        HttpTransportMocks.mock(),
+                        TestClients.configurationBuilder(TestHosts.GHES)
+                                .flavor(GitHubFlavor.CLOUD)
+                                .build(),
+                        TestClients.auth())
                 .userAgent(TestClients.USER_AGENT)
-                .flavor(GitHubFlavor.CLOUD)
                 .build();
 
         final Throwable thrown = catchThrowable(client::management);

@@ -2,13 +2,9 @@ package io.github.piotr_janczukowicz.github.client;
 
 import java.time.Duration;
 
-/** A GitHub REST description the API surface follows: GitHub.com, GitHub Enterprise Cloud or Enterprise Server. */
 public enum GitHubFlavor {
-
-    /** The GitHub.com description, {@code api.github.com}. */
     CLOUD(Duration.ofSeconds(1)),
 
-    /** The GitHub Enterprise Cloud description, {@code ghec}. */
     GHEC(Duration.ofSeconds(1)),
 
     /**

@@ -89,7 +89,7 @@ public record GitHubRateLimitSnapshot(
      *
      * <p>{@link #resetAt()} is on GitHub's clock and {@code now} is on yours, so the result is exact only when the two
      * agree. This snapshot keeps no server date to correct for a difference; for a wait that is corrected for it, use
-     * {@link GitHubRateLimitInfo#waitFrom(Instant)} on a rate-limit response.
+     * {@link GitHubRateLimitInfo#untilRetry(Instant)} on a rate-limit response.
      *
      * @param now current time
      * @return duration until {@link #resetAt()}, or {@link Duration#ZERO} when it has passed

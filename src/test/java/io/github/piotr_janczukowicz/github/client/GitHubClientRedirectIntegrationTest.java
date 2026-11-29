@@ -23,7 +23,6 @@ import io.github.piotr_janczukowicz.http.HttpBody;
 import io.github.piotr_janczukowicz.http.HttpHeaders;
 import io.github.piotr_janczukowicz.http.HttpMethod;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
-import io.github.piotr_janczukowicz.http.client.HttpClientConfiguration;
 import io.github.piotr_janczukowicz.http.transport.HttpTransports;
 import io.github.piotr_janczukowicz.test.TestClients;
 import io.github.piotr_janczukowicz.test.http.StubHttpServer;
@@ -79,11 +78,11 @@ class GitHubClientRedirectIntegrationTest {
     void get_shouldDropExtraHeaders_whenRedirectIsCrossOrigin() throws Exception {
         OTHER.stub(GET, "/target", status(OK).body(new byte[] {9}));
         API.stubRedirect("/start", OTHER.uri("/target").toString(), MOVED_PERMANENTLY.code());
-        final HttpClientConfiguration config = TestClients.configurationBuilder(URI.create(API.baseUri() + "/"))
+        final GitHubClientConfiguration config = TestClients.configurationBuilder(URI.create(API.baseUri() + "/"))
                 .defaultHeaders(HttpHeaders.of(Map.of("X-Custom", "secret")))
                 .build();
 
-        try (final GitHubClient client = TestGitHubClients.raw(HttpTransports.okHttp(), config, TestClients.auth())) {
+        try (final GitHubClient client = TestGitHubClients.raw(HttpTransports.create(), config, TestClients.auth())) {
             get(client, "/start");
         }
 
@@ -192,7 +191,7 @@ class GitHubClientRedirectIntegrationTest {
         assertThat(thrown).isInstanceOf(GitHubApiException.class);
         final GitHubApiException error = (GitHubApiException) thrown;
         assertThat(error.statusCode()).isEqualTo(status);
-        assertThat(error.rawBody()).hasValueSatisfying(body -> assertThat(body).doesNotContain("token"));
+        assertThat(error.body()).hasValueSatisfying(body -> assertThat(body).doesNotContain("token"));
         assertThat(error.getMessage()).doesNotContain("token");
         API.verifyRequested(GET, "/target", 0);
     }
@@ -235,6 +234,6 @@ class GitHubClientRedirectIntegrationTest {
     }
 
     private static GitHubClient client(final StubHttpServer server) {
-        return TestClients.client(URI.create(server.baseUri() + "/"), HttpTransports.okHttp());
+        return TestClients.client(URI.create(server.baseUri() + "/"), HttpTransports.create());
     }
 }

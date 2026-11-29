@@ -9,9 +9,6 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * A test double of the codec for the pager tests: it reads the {@code "login"} and {@code "id"} pairs of a page body.
- */
 final class UserCodec implements JsonCodec {
 
     private static final Pattern USER = Pattern.compile("\"login\"\\s*:\\s*\"([^\"]+)\"\\s*,\\s*\"id\"\\s*:\\s*(\\d+)");

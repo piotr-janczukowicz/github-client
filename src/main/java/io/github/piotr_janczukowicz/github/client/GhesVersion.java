@@ -24,7 +24,8 @@ public record GhesVersion(int major, int minor) implements Comparable<GhesVersio
 
     // Matches the GHES releases GitHub documents. Only releases for which GitHub publishes
     // the REST description of the API version the library follows (3.21 and later for 2026-03-10) are supported.
-    private static final List<GhesVersion> SUPPORTED = List.of(new GhesVersion(3, 21), new GhesVersion(3, 22));
+    private static final List<GhesVersion> SUPPORTED =
+            List.of(new GhesVersion(3, 21), new GhesVersion(3, 22), new GhesVersion(3, 23));
 
     public GhesVersion {
         requireAtLeast(major, 1, "major");

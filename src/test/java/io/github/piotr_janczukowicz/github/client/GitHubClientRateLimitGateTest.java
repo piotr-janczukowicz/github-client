@@ -138,10 +138,10 @@ class GitHubClientRateLimitGateTest {
 
             assertSoftly(softly -> {
                 softly.assertThat(rejected).isInstanceOf(GitHubRateLimitException.class);
-                softly.assertThat(((GitHubRateLimitException) rejected).isClientSideBlock())
+                softly.assertThat(((GitHubRateLimitException) rejected).isBlockedLocally())
                         .isFalse();
                 softly.assertThat(replayed).isInstanceOf(GitHubRateLimitException.class);
-                softly.assertThat(((GitHubRateLimitException) replayed).isClientSideBlock())
+                softly.assertThat(((GitHubRateLimitException) replayed).isBlockedLocally())
                         .isTrue();
                 softly.assertThat(snapshots).singleElement().satisfies(snapshot -> {
                     assertThat(snapshot.resource()).isEqualTo("search");
@@ -358,7 +358,7 @@ class GitHubClientRateLimitGateTest {
             assertSoftly(softly -> {
                 softly.assertThat(rejected).isInstanceOf(GitHubRateLimitException.class);
                 softly.assertThat(replayed).isInstanceOf(GitHubRateLimitException.class);
-                softly.assertThat(((GitHubRateLimitException) replayed).isClientSideBlock())
+                softly.assertThat(((GitHubRateLimitException) replayed).isBlockedLocally())
                         .isTrue();
                 softly.assertThat(core.statusCode()).isEqualTo(HttpStatus.OK.code());
             });
@@ -384,7 +384,7 @@ class GitHubClientRateLimitGateTest {
             assertSoftly(softly -> {
                 softly.assertThat(rejected).isInstanceOf(GitHubRateLimitException.class);
                 softly.assertThat(replayed).isInstanceOf(GitHubRateLimitException.class);
-                softly.assertThat(((GitHubRateLimitException) replayed).isClientSideBlock())
+                softly.assertThat(((GitHubRateLimitException) replayed).isBlockedLocally())
                         .isTrue();
                 softly.assertThat(core.statusCode()).isEqualTo(HttpStatus.OK.code());
             });
@@ -406,8 +406,7 @@ class GitHubClientRateLimitGateTest {
             final Throwable replayed = catchThrowable(() -> client.execute(UPLOAD_SARIF));
 
             assertThat(replayed).isInstanceOf(GitHubRateLimitException.class);
-            assertThat(((GitHubRateLimitException) replayed).isClientSideBlock())
-                    .isTrue();
+            assertThat(((GitHubRateLimitException) replayed).isBlockedLocally()).isTrue();
             verify(delegate, times(1)).execute(any());
         }
     }
@@ -428,7 +427,7 @@ class GitHubClientRateLimitGateTest {
 
             assertThat(uploaded.statusCode()).isEqualTo(HttpStatus.OK.code());
             assertThat(search).isInstanceOf(GitHubRateLimitException.class);
-            assertThat(((GitHubRateLimitException) search).isClientSideBlock()).isTrue();
+            assertThat(((GitHubRateLimitException) search).isBlockedLocally()).isTrue();
             verify(delegate, times(2)).execute(any());
         }
     }
@@ -471,7 +470,7 @@ class GitHubClientRateLimitGateTest {
             assertSoftly(softly -> {
                 softly.assertThat(first.statusCode()).isEqualTo(HttpStatus.OK.code());
                 softly.assertThat(second).isInstanceOf(GitHubRateLimitException.class);
-                softly.assertThat(((GitHubRateLimitException) second).isClientSideBlock())
+                softly.assertThat(((GitHubRateLimitException) second).isBlockedLocally())
                         .isTrue();
                 softly.assertThat(stack.sleeps()).isEmpty();
             });
@@ -536,7 +535,7 @@ class GitHubClientRateLimitGateTest {
             assertSoftly(softly -> {
                 softly.assertThat(first.statusCode()).isEqualTo(HttpStatus.NOT_MODIFIED.code());
                 softly.assertThat(second).isInstanceOf(GitHubRateLimitException.class);
-                softly.assertThat(((GitHubRateLimitException) second).isClientSideBlock())
+                softly.assertThat(((GitHubRateLimitException) second).isBlockedLocally())
                         .isTrue();
             });
             verify(delegate, times(1)).execute(any());

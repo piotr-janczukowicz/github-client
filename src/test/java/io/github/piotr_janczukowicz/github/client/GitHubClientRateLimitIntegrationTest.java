@@ -14,6 +14,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 
 import io.github.piotr_janczukowicz.github.client.exception.GitHubNotFoundException;
 import io.github.piotr_janczukowicz.github.client.internal.DefaultGitHubClient;
+import io.github.piotr_janczukowicz.github.client.ratelimit.GitHubRateLimitListener;
 import io.github.piotr_janczukowicz.github.client.ratelimit.GitHubRateLimitSnapshot;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
 import io.github.piotr_janczukowicz.http.transport.HttpTransport;
@@ -46,6 +47,17 @@ class GitHubClientRateLimitIntegrationTest {
                 .header(RATE_LIMIT_RESOURCE, "core");
     }
 
+    private static GitHubClient listening(final HttpTransport transport, final GitHubRateLimitListener listener) {
+        return DefaultGitHubClient.builder(
+                        transport,
+                        TestClients.configurationBuilder(HTTP.baseUri())
+                                .rateLimitListener(listener)
+                                .build(),
+                        TestClients.auth())
+                .userAgent(TestClients.USER_AGENT)
+                .build();
+    }
+
     private static DefaultGitHubClient.Builder builder(final HttpTransport transport) {
         return DefaultGitHubClient.builder(
                         transport,
@@ -58,7 +70,7 @@ class GitHubClientRateLimitIntegrationTest {
     void lastRateLimit_shouldReportQuota_whenResponseIsSuccessful() throws Exception {
         HTTP.stub(GET, "/user", withQuota(status(OK).body(EMPTY_OBJECT), 4990));
 
-        try (HttpTransport transport = HttpTransports.okHttp();
+        try (HttpTransport transport = HttpTransports.create();
                 GitHubClient client = builder(transport).build()) {
             assertThat(client.lastRateLimit("core")).isEmpty();
 
@@ -77,7 +89,7 @@ class GitHubClientRateLimitIntegrationTest {
     void lastRateLimit_shouldBeUpdated_whenResponseIsAnError() {
         HTTP.stub(GET, "/missing", withQuota(status(NOT_FOUND), 4000));
 
-        try (HttpTransport transport = HttpTransports.okHttp();
+        try (HttpTransport transport = HttpTransports.create();
                 GitHubClient client = builder(transport).build()) {
             final Throwable thrown = catchThrowable(() -> client.execute(HttpCall.get("/missing")));
 
@@ -91,9 +103,8 @@ class GitHubClientRateLimitIntegrationTest {
         HTTP.stub(GET, "/user", withQuota(status(OK).body(EMPTY_OBJECT), 4990));
         final List<GitHubRateLimitSnapshot> seen = new CopyOnWriteArrayList<>();
 
-        try (HttpTransport transport = HttpTransports.okHttp();
-                GitHubClient client =
-                        builder(transport).rateLimitListener(seen::add).build()) {
+        try (HttpTransport transport = HttpTransports.create();
+                GitHubClient client = listening(transport, seen::add)) {
             client.execute(HttpCall.get("/user"));
             client.execute(HttpCall.get("/user"));
         }
@@ -105,7 +116,7 @@ class GitHubClientRateLimitIntegrationTest {
     void stream_shouldReportQuota_whenBodyIsStreamed() throws Exception {
         HTTP.stub(GET, "/archive", withQuota(status(OK).body(new byte[] {1, 2}), 3000));
 
-        try (HttpTransport transport = HttpTransports.okHttp();
+        try (HttpTransport transport = HttpTransports.create();
                 GitHubClient client = builder(transport).build()) {
             client.stream(HttpCall.get("/archive"), response -> {
                 response.body().readAllBytes();
@@ -120,7 +131,7 @@ class GitHubClientRateLimitIntegrationTest {
     void lastRateLimit_shouldStayEmpty_whenResponseHasNoQuotaHeaders() throws Exception {
         HTTP.stub(GET, "/plain", status(OK).body(EMPTY_OBJECT));
 
-        try (HttpTransport transport = HttpTransports.okHttp();
+        try (HttpTransport transport = HttpTransports.create();
                 GitHubClient client = builder(transport).build()) {
             client.execute(HttpCall.get("/plain"));
 

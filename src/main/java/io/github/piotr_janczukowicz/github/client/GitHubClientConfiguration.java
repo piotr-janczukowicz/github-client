@@ -1,30 +1,27 @@
 package io.github.piotr_janczukowicz.github.client;
 
 import static io.github.piotr_janczukowicz.util.ValidationUtils.requireAtLeast;
-import static io.github.piotr_janczukowicz.util.ValidationUtils.requireBetween;
 import static io.github.piotr_janczukowicz.util.ValidationUtils.requireNonNull;
 
-import io.github.piotr_janczukowicz.github.client.internal.GitHubApiBase;
+import io.github.piotr_janczukowicz.github.client.internal.GitHubTargetChecks;
 import io.github.piotr_janczukowicz.github.client.ratelimit.GitHubRateLimitListener;
+import io.github.piotr_janczukowicz.http.HttpHeaders;
 import io.github.piotr_janczukowicz.http.client.HttpCallObserver;
 import io.github.piotr_janczukowicz.http.client.HttpClientConfiguration;
+import io.github.piotr_janczukowicz.http.transport.ConditionalCacheConfiguration;
 import io.github.piotr_janczukowicz.http.transport.HttpTransportConfiguration;
 import io.github.piotr_janczukowicz.http.transport.RetryConfiguration;
-import io.github.piotr_janczukowicz.http.uri.HttpUris;
 import io.github.piotr_janczukowicz.pagination.PaginationConfiguration;
 import java.net.URI;
 import java.time.Duration;
-import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * Configuration of the GitHub stack that {@link GitHubClients} builds around the transport. The stack is always the
  * same: a conditional cache, then retry (which waits out GitHub's rate limits), then mutation pacing, then a limit on
  * concurrent requests, then the OkHttp transport. No setting turns one of these layers off; {@link Builder#build()}
- * rejects a retry configuration that would disable the handling of rate limits, and a cache limit below one.
+ * rejects a retry configuration that would disable the handling of rate limits.
  *
  * <p>Defaults: one request in flight at a time, as GitHub's best practices recommend for serial requests; a conditional
  * cache of 64 responses, at most 1 MiB per body and 4 MiB of bodies in all; 60 seconds of waiting for a slot; and one
@@ -36,58 +33,40 @@ import org.slf4j.LoggerFactory;
  */
 public final class GitHubClientConfiguration {
 
-    /** The GitHub.com REST API, unless configured otherwise: {@code https://api.github.com/}. */
     public static final URI DEFAULT_BASE_URI = URI.create("https://api.github.com/");
 
-    /** Least time between the starts of two mutations, unless configured otherwise: 1 second, also the minimum. */
-    public static final Duration DEFAULT_MUTATION_INTERVAL = Duration.ofSeconds(1);
-
-    private static final Logger LOG = LoggerFactory.getLogger(GitHubClientConfiguration.class);
-    private static final int MIN_CONCURRENT_REQUESTS = 1;
-    private static final int MAX_CONCURRENT_REQUESTS = 100;
     private static final int MIN_RATE_LIMIT_ATTEMPTS = 2;
 
-    private final HttpClientConfiguration configuration;
+    private final URI baseUri;
+    private final HttpHeaders defaultHeaders;
     private final HttpTransportConfiguration transport;
     private final RetryConfiguration retry;
     private final Duration mutationInterval;
-    private final int conditionalCacheMaxEntries;
-    private final int conditionalCacheMaxBodyBytes;
-    private final long conditionalCacheMaxBytes;
+    private final ConditionalCacheConfiguration conditionalCache;
     private final @Nullable GitHubRateLimitListener rateLimitListener;
     private final @Nullable HttpCallObserver callObserver;
     private final boolean isInsecureHttpAllowed;
     private final @Nullable GitHubFlavor flavor;
     private final @Nullable GhesVersion ghesVersion;
     private final PaginationConfiguration pagination;
+    private final @Nullable URI uploadsUri;
 
-    private GitHubClientConfiguration(
-            final HttpClientConfiguration configuration,
-            final HttpTransportConfiguration transport,
-            final RetryConfiguration retry,
-            final Duration mutationInterval,
-            final int conditionalCacheMaxEntries,
-            final int conditionalCacheMaxBodyBytes,
-            final long conditionalCacheMaxBytes,
-            final @Nullable GitHubRateLimitListener rateLimitListener,
-            final @Nullable HttpCallObserver callObserver,
-            final boolean isInsecureHttpAllowed,
-            final @Nullable GitHubFlavor flavor,
-            final @Nullable GhesVersion ghesVersion,
-            final PaginationConfiguration pagination) {
-        this.configuration = configuration;
-        this.transport = transport;
-        this.retry = retry;
-        this.mutationInterval = mutationInterval;
-        this.conditionalCacheMaxEntries = conditionalCacheMaxEntries;
-        this.conditionalCacheMaxBodyBytes = conditionalCacheMaxBodyBytes;
-        this.conditionalCacheMaxBytes = conditionalCacheMaxBytes;
-        this.rateLimitListener = rateLimitListener;
-        this.callObserver = callObserver;
-        this.isInsecureHttpAllowed = isInsecureHttpAllowed;
-        this.flavor = flavor;
-        this.ghesVersion = ghesVersion;
-        this.pagination = pagination;
+    @SuppressWarnings("PMD.LawOfDemeter")
+    private GitHubClientConfiguration(final Builder builder) {
+        final HttpClientConfiguration endpoint = new HttpClientConfiguration(builder.baseUri, builder.defaultHeaders);
+        this.baseUri = endpoint.baseUri();
+        this.defaultHeaders = endpoint.defaultHeaders();
+        this.transport = builder.transport;
+        this.retry = builder.retry;
+        this.mutationInterval = builder.mutationInterval;
+        this.conditionalCache = builder.conditionalCache;
+        this.rateLimitListener = builder.rateLimitListener;
+        this.callObserver = builder.callObserver;
+        this.isInsecureHttpAllowed = builder.isInsecureHttpAllowed;
+        this.flavor = builder.flavor;
+        this.ghesVersion = builder.ghesVersion;
+        this.pagination = builder.pagination;
+        this.uploadsUri = builder.uploadsUri;
     }
 
     /**
@@ -111,12 +90,23 @@ public final class GitHubClientConfiguration {
     }
 
     /**
-     * Base URI and extra default headers of the client.
+     * Root of the REST API, always with a trailing slash: {@code https://api.github.com/} for GitHub.com, and
+     * {@code https://HOST/api/v3/} for GitHub Enterprise Server.
      *
-     * @return HTTP client configuration
+     * @return the API root
      */
-    public HttpClientConfiguration configuration() {
-        return configuration;
+    public URI baseUri() {
+        return baseUri;
+    }
+
+    /**
+     * Headers sent with every request, after the headers the client sets itself and before the headers of a call.
+     *
+     * @return the headers; never contains {@code User-Agent}, which is an argument of the client factories, or the API
+     *     version header, which the client always sets
+     */
+    public HttpHeaders defaultHeaders() {
+        return defaultHeaders;
     }
 
     /**
@@ -154,32 +144,12 @@ public final class GitHubClientConfiguration {
     }
 
     /**
-     * Responses the conditional cache keeps, at least one. The least recently used one is dropped beyond this limit.
+     * Limits of the conditional cache. The cache cannot be switched off.
      *
-     * @return limit of at least 1; the cache cannot be switched off
+     * @return cache limits
      */
-    public int conditionalCacheMaxEntries() {
-        return conditionalCacheMaxEntries;
-    }
-
-    /**
-     * Largest body the conditional cache keeps for one response, at least one byte. A larger response is passed on but
-     * not kept.
-     *
-     * @return limit of at least 1
-     */
-    public int conditionalCacheMaxBodyBytes() {
-        return conditionalCacheMaxBodyBytes;
-    }
-
-    /**
-     * Bytes of bodies the conditional cache keeps in all, at least one. The least recently used entries are dropped
-     * until the bodies kept fit.
-     *
-     * @return limit of at least 1 byte
-     */
-    public long conditionalCacheMaxBytes() {
-        return conditionalCacheMaxBytes;
+    public ConditionalCacheConfiguration conditionalCache() {
+        return conditionalCache;
     }
 
     /**
@@ -239,35 +209,58 @@ public final class GitHubClientConfiguration {
         return pagination;
     }
 
-    /** Builds a {@link GitHubClientConfiguration}. Unset fields keep the {@link #defaults()} values. */
+    /**
+     * The origin that uploads are sent to, instead of the one derived from the base URI.
+     *
+     * @return the uploads base URI, or empty if uploads go to the origin the base URI implies
+     */
+    public Optional<URI> uploadsUri() {
+        return Optional.ofNullable(uploadsUri);
+    }
+
     public static final class Builder {
-        private HttpClientConfiguration configuration =
-                HttpClientConfiguration.builder(DEFAULT_BASE_URI).build();
+        private URI baseUri = DEFAULT_BASE_URI;
+        private HttpHeaders defaultHeaders = HttpHeaders.empty();
         private HttpTransportConfiguration transport =
                 HttpTransportConfiguration.builder().maxConcurrentRequests(1).build();
         private RetryConfiguration retry = RetryConfiguration.defaults();
-        private Duration mutationInterval = DEFAULT_MUTATION_INTERVAL;
-        private int conditionalCacheMaxEntries = 64;
-        private int conditionalCacheMaxBodyBytes = 1024 * 1024;
-        private long conditionalCacheMaxBytes = 4L * 1024 * 1024;
+        private Duration mutationInterval = GitHubFlavor.CLOUD.minMutationInterval();
+        private ConditionalCacheConfiguration conditionalCache = ConditionalCacheConfiguration.defaults();
         private @Nullable GitHubRateLimitListener rateLimitListener;
         private @Nullable HttpCallObserver callObserver;
         private boolean isInsecureHttpAllowed;
         private @Nullable GitHubFlavor flavor;
         private @Nullable GhesVersion ghesVersion;
         private PaginationConfiguration pagination = PaginationConfiguration.defaults();
+        private @Nullable URI uploadsUri;
 
         private Builder() {}
 
         /**
-         * Base URI and extra default headers of the client. Defaults to the GitHub.com API.
+         * Root of the REST API. Defaults to the GitHub.com API, {@link #DEFAULT_BASE_URI}. A trailing slash is added
+         * when it is missing. GitHub Enterprise Cloud with data residency is served from
+         * {@code https://api.SUBDOMAIN.ghe.com}, and a {@link GitHubFlavor#GHES} client needs the path
+         * {@code /api/v3/}.
          *
-         * @param configuration HTTP client configuration
+         * @param baseUri the API root
          * @return this builder
-         * @throws NullPointerException if {@code configuration} is {@code null}
+         * @throws NullPointerException if {@code baseUri} is {@code null}
          */
-        public Builder configuration(final HttpClientConfiguration configuration) {
-            this.configuration = requireNonNull(configuration, "configuration");
+        public Builder baseUri(final URI baseUri) {
+            this.baseUri = requireNonNull(baseUri, "baseUri");
+            return this;
+        }
+
+        /**
+         * Headers to send with every request. Defaults to none.
+         *
+         * @param defaultHeaders the headers; they must not set {@code User-Agent}, which is an argument of the client
+         *     factories, or the API version header, which the client always sets
+         * @return this builder
+         * @throws NullPointerException if {@code defaultHeaders} is {@code null}
+         */
+        public Builder defaultHeaders(final HttpHeaders defaultHeaders) {
+            this.defaultHeaders = requireNonNull(defaultHeaders, "defaultHeaders");
             return this;
         }
 
@@ -287,31 +280,24 @@ public final class GitHubClientConfiguration {
         }
 
         /**
-         * Retry settings. Defaults to {@link RetryConfiguration#defaults()}. GitHub clients always use the GitHub
-         * rate-limit detector, so the configuration must keep the default {@link RetryConfiguration#rateLimitDetector()
-         * rate-limit detector}; {@code RetryConfiguration.Builder.rateLimitDetector} is for {@code HttpClient} users
-         * only.
+         * Retry settings. Defaults to {@link RetryConfiguration#defaults()}. A GitHub client always waits out GitHub's
+         * rate limits, because GitHub bans clients that keep sending requests while limited: {@link #build()} refuses
+         * settings that do not retry rate-limited responses, do not coordinate rate limits across calls, or allow fewer
+         * than two rate-limit attempts.
          *
-         * @param retry retry configuration with the default rate-limit detector
+         * @param retry retry configuration
          * @return this builder
          * @throws NullPointerException if {@code retry} is {@code null}
-         * @throws IllegalArgumentException if {@code retry} carries a rate-limit detector other than the default one,
-         *     because GitHub clients always use the GitHub rate-limit detector
          */
         public Builder retry(final RetryConfiguration retry) {
-            requireNonNull(retry, "retry");
-            if (!retry.hasDefaultRateLimitDetector()) {
-                throw new IllegalArgumentException("retry must keep the default rate-limit detector: "
-                        + "GitHub clients always use the GitHub rate-limit detector");
-            }
-            this.retry = retry;
+            this.retry = requireNonNull(retry, "retry");
             return this;
         }
 
         /**
-         * Least time between the starts of two mutations. Defaults to {@link #DEFAULT_MUTATION_INTERVAL}. The floor of
-         * one second protects against the content-creation limits of GitHub.com; a {@link GitHubFlavor#GHES} client may
-         * use any interval from zero up, and zero switches the pacing off, because a server has its own limits.
+         * Least time between the starts of two mutations. Defaults to one second. The floor of one second protects
+         * against the content-creation limits of GitHub.com; a {@link GitHubFlavor#GHES} client may use any interval
+         * from zero up, and zero switches the pacing off, because a server has its own limits.
          *
          * @param mutationInterval duration of at least one second, or at least zero for the GHES flavor
          * @return this builder
@@ -323,38 +309,15 @@ public final class GitHubClientConfiguration {
         }
 
         /**
-         * Responses the conditional cache keeps; the least recently used one is dropped beyond this limit. Defaults to
-         * 64. The cache cannot be switched off, so the limit is at least 1.
+         * Limits of the conditional cache. Defaults to {@link ConditionalCacheConfiguration#defaults()}. The cache
+         * cannot be switched off.
          *
-         * @param conditionalCacheMaxEntries limit of at least 1
+         * @param conditionalCache cache limits
          * @return this builder
+         * @throws NullPointerException if {@code conditionalCache} is {@code null}
          */
-        public Builder conditionalCacheMaxEntries(final int conditionalCacheMaxEntries) {
-            this.conditionalCacheMaxEntries = conditionalCacheMaxEntries;
-            return this;
-        }
-
-        /**
-         * Largest body the conditional cache keeps for one response. Defaults to 1 MiB; a larger response is passed on
-         * but not kept. The limit is at least 1 byte.
-         *
-         * @param conditionalCacheMaxBodyBytes limit of at least 1
-         * @return this builder
-         */
-        public Builder conditionalCacheMaxBodyBytes(final int conditionalCacheMaxBodyBytes) {
-            this.conditionalCacheMaxBodyBytes = conditionalCacheMaxBodyBytes;
-            return this;
-        }
-
-        /**
-         * Bytes of bodies the conditional cache keeps in all. Defaults to 4 MiB. The least recently used entries are
-         * dropped until the bodies kept fit. The limit is at least 1 byte.
-         *
-         * @param conditionalCacheMaxBytes limit of at least 1 byte
-         * @return this builder
-         */
-        public Builder conditionalCacheMaxBytes(final long conditionalCacheMaxBytes) {
-            this.conditionalCacheMaxBytes = conditionalCacheMaxBytes;
+        public Builder conditionalCache(final ConditionalCacheConfiguration conditionalCache) {
+            this.conditionalCache = requireNonNull(conditionalCache, "conditionalCache");
             return this;
         }
 
@@ -398,9 +361,9 @@ public final class GitHubClientConfiguration {
          * method that the flavor's REST description does not carry then throws {@link UnsupportedOperationException}
          * before any request. The first two use {@code https://api.github.com} in their REST descriptions, so the
          * flavor never changes the base URI. GitHub Enterprise Cloud with data residency is served from
-         * {@code https://api.SUBDOMAIN.ghe.com}: set that host with the HTTP client's base URI, separately from the
-         * flavor. A {@link GitHubFlavor#GHES} client also needs {@link #ghesVersion(GhesVersion)} and a base URI that
-         * has the path {@code /api/v3/}. Defaults to none: every method is allowed.
+         * {@code https://api.SUBDOMAIN.ghe.com}: set that host with {@link #baseUri(URI)}, separately from the flavor.
+         * A {@link GitHubFlavor#GHES} client also needs {@link #ghesVersion(GhesVersion)} and a base URI that has the
+         * path {@code /api/v3/}. Defaults to none: every method is allowed.
          *
          * @param flavor flavor to enforce, or {@code null} to allow every method
          * @return this builder
@@ -437,89 +400,43 @@ public final class GitHubClientConfiguration {
         }
 
         /**
+         * The base that uploads are sent to, for a deployment whose uploads origin the base URI does not imply, such as
+         * a proxy or a local stub. Uploads then go to this origin, and a POST to it passes the origin guard. Defaults
+         * to none: the uploads origin follows from the base URI ({@code uploads.github.com},
+         * {@code uploads.SUBDOMAIN.ghe.com}, or {@code /api/uploads/} of a GitHub Enterprise Server host). A plain
+         * {@code http} uploads URI on a host other than loopback needs {@link #allowInsecureHttp(boolean)}.
+         *
+         * @param uploadsUri absolute http or https base URI, or {@code null} to derive it from the base URI
+         * @return this builder
+         */
+        public Builder uploadsUri(final @Nullable URI uploadsUri) {
+            this.uploadsUri = uploadsUri;
+            return this;
+        }
+
+        /**
          * Validates and builds the configuration.
          *
          * @return configuration
-         * @throws NullPointerException if a configuration, transport, retry or interval argument is {@code null}
-         * @throws IllegalArgumentException if the transport's {@code maxConcurrentRequests} is outside 1 to 100,
-         *     {@code mutationInterval} is shorter than one second (negative for the GHES flavor), a conditional cache
-         *     limit is below one, {@code retry} does not retry rate-limited responses, does not coordinate rate limits,
-         *     or allows fewer than two rate-limit attempts; or if the {@link GitHubFlavor#GHES} flavor lacks a
-         *     supported {@link #ghesVersion(GhesVersion)} or a base URI with the path {@code /api/v3/}, or a release is
-         *     set for another flavor
+         * @throws IllegalArgumentException if {@code mutationInterval} is shorter than one second (negative for the
+         *     GHES flavor), {@code retry} does not retry rate-limited responses, does not coordinate rate limits, or
+         *     allows fewer than two rate-limit attempts; or if the {@link GitHubFlavor#GHES} flavor lacks a supported
+         *     {@link #ghesVersion(GhesVersion)} or a base URI with the path {@code /api/v3/}, or a release is set for
+         *     another flavor, or if the uploads URI is not an absolute http or https URI
          */
         public GitHubClientConfiguration build() {
-            requireNonNull(configuration, "configuration");
-            requireNonNull(transport, "transport");
-            requireBetween(
-                    transport.maxConcurrentRequests(),
-                    MIN_CONCURRENT_REQUESTS,
-                    MAX_CONCURRENT_REQUESTS,
-                    "maxConcurrentRequests");
             requireRateLimitHandling(retry);
             requireAtLeast(
                     mutationInterval,
-                    flavor == null ? DEFAULT_MUTATION_INTERVAL : flavor.minMutationInterval(),
+                    (flavor == null ? GitHubFlavor.CLOUD : flavor).minMutationInterval(),
                     "mutationInterval");
-            requireAtLeast(conditionalCacheMaxEntries, 1, "conditionalCacheMaxEntries");
-            requireAtLeast(conditionalCacheMaxBodyBytes, 1, "conditionalCacheMaxBodyBytes");
-            requireAtLeast(conditionalCacheMaxBytes, 1L, "conditionalCacheMaxBytes");
-            requireGhesSettings();
-            return new GitHubClientConfiguration(
-                    configuration,
-                    transport,
-                    retry,
-                    mutationInterval,
-                    conditionalCacheMaxEntries,
-                    conditionalCacheMaxBodyBytes,
-                    conditionalCacheMaxBytes,
-                    rateLimitListener,
-                    callObserver,
-                    isInsecureHttpAllowed,
-                    flavor,
-                    ghesVersion,
-                    pagination);
-        }
-
-        private void requireGhesSettings() {
-            if (flavor != GitHubFlavor.GHES) {
-                if (ghesVersion != null) {
-                    throw new IllegalArgumentException(
-                            "ghesVersion needs the GHES flavor, but the flavor is " + flavor);
-                }
-                warnIfGhesBase();
-                return;
-            }
-            final List<GhesVersion> supported = GhesVersion.supported();
-            if (ghesVersion == null) {
-                throw new IllegalArgumentException(
-                        "ghesVersion is required for the GHES flavor; supported versions: " + supported);
-            }
-            if (!supported.contains(ghesVersion)) {
-                throw new IllegalArgumentException("GitHub Enterprise Server " + ghesVersion
-                        + " is not supported; supported versions: " + supported);
-            }
-            if (!new GitHubApiBase(configuration.baseUri()).isGhes()) {
-                throw new IllegalArgumentException("the base URI of a GHES client must be https://host"
-                        + GitHubApiBase.GHES_API_PATH + ", but its path is: "
-                        + configuration.baseUri().getPath());
-            }
-        }
-
-        private void warnIfGhesBase() {
-            if (flavor != null && new GitHubApiBase(configuration.baseUri()).isGhes()) {
-                LOG.atWarn()
-                        .setMessage(
-                                "The flavor is {} but the base URI is a GitHub Enterprise Server API ({}): the flavor,"
-                                        + " not the host, decides which methods are available")
-                        .addArgument(flavor)
-                        .addArgument(HttpUris.describeSafe(configuration.baseUri()))
-                        .log();
-            }
+            final GitHubClientConfiguration built = new GitHubClientConfiguration(this);
+            GitHubTargetChecks.requireGhesSettings(flavor, ghesVersion, built.baseUri());
+            GitHubTargetChecks.requireUploadsUri(uploadsUri);
+            return built;
         }
 
         private static void requireRateLimitHandling(final RetryConfiguration retry) {
-            requireNonNull(retry, "retry");
             if (!retry.retryable().retryRateLimitedResponses()) {
                 throw new IllegalArgumentException(
                         "retry must retry rate-limited responses: GitHub's rate limits are always waited out");

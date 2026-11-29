@@ -30,7 +30,7 @@ class GitHubPageRequestTest {
     void putQueryParameters_shouldWriteNothing_whenGitHubNoneRequest() {
         final Map<String, String> query = new LinkedHashMap<>();
 
-        GitHubPageRequest.none().putQueryParameters(query);
+        GitHubPageRequest.none().addQuery(query);
 
         assertThat(query).isEmpty();
     }
@@ -105,7 +105,7 @@ class GitHubPageRequestTest {
     void putQueryParameters_shouldWritePage_whenPageRequest() {
         final Map<String, String> query = new LinkedHashMap<>();
 
-        GitHubPageNumberRequest.of(3, 10).putQueryParameters(query);
+        GitHubPageNumberRequest.of(3, 10).addQuery(query);
 
         assertThat(query).containsExactly(entry("page", "3"));
     }
@@ -114,7 +114,7 @@ class GitHubPageRequestTest {
     void putQueryParameters_shouldWriteSince_whenSincePresent() {
         final Map<String, String> query = new LinkedHashMap<>();
 
-        GitHubSinceRequest.of(9L).putQueryParameters(query);
+        GitHubSinceRequest.of(9L).addQuery(query);
 
         assertThat(query).containsExactly(entry("since", "9"));
     }
@@ -123,7 +123,7 @@ class GitHubPageRequestTest {
     void putQueryParameters_shouldWriteNothing_whenSinceOmitted() {
         final Map<String, String> query = new LinkedHashMap<>();
 
-        GitHubPageRequest.bySince().putQueryParameters(query);
+        GitHubPageRequest.bySince().addQuery(query);
 
         assertThat(query).isEmpty();
     }
@@ -164,7 +164,7 @@ class GitHubPageRequestTest {
     void after_shouldWriteAfter_whenCursorPresent() {
         final Map<String, String> query = new LinkedHashMap<>();
 
-        GitHubCursorRequest.after("token").putQueryParameters(query);
+        GitHubCursorRequest.after("token").addQuery(query);
 
         assertThat(query).containsExactly(entry("after", "token"));
     }
@@ -173,7 +173,7 @@ class GitHubPageRequestTest {
     void before_shouldWriteBefore_whenCursorPresent() {
         final Map<String, String> query = new LinkedHashMap<>();
 
-        GitHubCursorRequest.before("token").putQueryParameters(query);
+        GitHubCursorRequest.before("token").addQuery(query);
 
         assertThat(query).containsExactly(entry("before", "token"));
     }
@@ -202,7 +202,7 @@ class GitHubPageRequestTest {
     void putQueryParameters_shouldWriteNothing_whenCursorOmitted() {
         final Map<String, String> query = new LinkedHashMap<>();
 
-        GitHubPageRequest.byCursor().putQueryParameters(query);
+        GitHubPageRequest.byCursor().addQuery(query);
 
         assertThat(query).isEmpty();
     }
@@ -211,7 +211,7 @@ class GitHubPageRequestTest {
     void putQueryParameters_shouldWriteCursor_whenDeliveryCursorPresent() {
         final Map<String, String> query = new LinkedHashMap<>();
 
-        GitHubDeliveryCursorRequest.of("next").putQueryParameters(query);
+        GitHubDeliveryCursorRequest.of("next").addQuery(query);
 
         assertThat(query).containsExactly(entry("cursor", "next"));
     }
@@ -220,7 +220,7 @@ class GitHubPageRequestTest {
     void putQueryParameters_shouldWriteNothing_whenDeliveryCursorOmitted() {
         final Map<String, String> query = new LinkedHashMap<>();
 
-        GitHubPageRequest.byDeliveryCursor().putQueryParameters(query);
+        GitHubPageRequest.byDeliveryCursor().addQuery(query);
 
         assertThat(query).isEmpty();
     }
@@ -266,7 +266,7 @@ class GitHubPageRequestTest {
     void putQueryParameters_shouldWriteStartIndexAndCount_whenBothPresent() {
         final Map<String, String> query = new LinkedHashMap<>();
 
-        GitHubStartIndexRequest.of(3, 2).putQueryParameters(query);
+        GitHubStartIndexRequest.of(3, 2).addQuery(query);
 
         assertThat(query).containsExactly(entry("startIndex", "3"), entry("count", "2"));
     }
@@ -275,7 +275,7 @@ class GitHubPageRequestTest {
     void putQueryParameters_shouldWriteStartIndexOnly_whenCountOmitted() {
         final Map<String, String> query = new LinkedHashMap<>();
 
-        GitHubStartIndexRequest.of(4).putQueryParameters(query);
+        GitHubStartIndexRequest.of(4).addQuery(query);
 
         assertThat(query).containsExactly(entry("startIndex", "4"));
     }

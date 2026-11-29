@@ -27,12 +27,11 @@ import java.time.Duration;
  * {@link GitHubInstallationTokenUnavailableException} without a new request. Its cause is the failure of the attempt
  * that started the backoff, and the thread that made that attempt gets the original exception.
  *
- * <p>A 401 does not renew the token every time. {@link GitHubClient} asks
- * {@link #isRenewableAfterRejection(Authentication)}, which drops the rejected token only when it is still the cached
- * one and was fetched at least {@code minRenewInterval} ago (ten seconds by default; see
- * {@link GitHubInstallationAuthConfiguration.Builder#minRenewInterval(Duration)}). A 401 that follows right after a
- * fetch means the credentials themselves are bad, and a new token would be rejected too, so the 401 is the result of
- * the call.
+ * <p>A 401 does not renew the token every time. {@link GitHubClient} asks {@link #canRenew(Authentication)}, which
+ * drops the rejected token only when it is still the cached one and was fetched at least {@code minRenewInterval} ago
+ * (ten seconds by default; see {@link GitHubInstallationAuthConfiguration.Builder#minRenewInterval(Duration)}). A 401
+ * that follows right after a fetch means the credentials themselves are bad, and a new token would be rejected too, so
+ * the 401 is the result of the call.
  *
  * <p>By default the token has every repository and permission of the installation. The repository and permission
  * configuration narrows it to what a task needs, so that a leaked token can do less. One instance has one scope.
