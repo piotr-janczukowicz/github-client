@@ -122,7 +122,7 @@ public final class GitHubErrors {
     // A JsonCodec never returns null (a JSON null fails with an IllegalStateException), so body is always a value.
     private static ParsedError fromBody(final GitHubErrorBody body, final int statusCode, final String rawBody) {
         final String jsonMessage = scrubbed(body.message());
-        final String message = isBlank(jsonMessage) ? fallbackMessage(statusCode) : jsonMessage;
+        final String message = jsonMessage == null || isBlank(jsonMessage) ? fallbackMessage(statusCode) : jsonMessage;
         return new ParsedError(message, scrubbed(body.documentationUrl()), toValidationErrors(body.errors()), rawBody);
     }
 

@@ -153,13 +153,10 @@ public record GitHubRateLimitInfo(
 
     // The later of two optional instants; a minute from now when there are none.
     private Instant later(final @Nullable Instant first, final @Nullable Instant second) {
-        if (first == null && second == null) {
-            return plus(observedAt, DEFAULT_SECONDARY_WAIT);
+        if (first == null) {
+            return second == null ? plus(observedAt, DEFAULT_SECONDARY_WAIT) : second;
         }
-        if (first == null || second != null && second.isAfter(first)) {
-            return second;
-        }
-        return first;
+        return second != null && second.isAfter(first) ? second : first;
     }
 
     private Duration skew() {

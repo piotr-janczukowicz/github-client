@@ -69,7 +69,8 @@ final class GitHubAppJwts {
      *     and {@code -}
      */
     static String requireAppId(final String appId) {
-        return requireMatches(requireNonNull(appId, "appId"), APP_ID, "appId");
+        requireMatches(requireNonNull(appId, "appId"), APP_ID, "appId");
+        return appId;
     }
 
     /**
