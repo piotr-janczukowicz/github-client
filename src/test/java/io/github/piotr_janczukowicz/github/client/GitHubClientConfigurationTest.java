@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import static org.mockito.Mockito.mock;
 
-import io.github.piotr_janczukowicz.github.client.internal.GitHubTargetChecks;
 import io.github.piotr_janczukowicz.github.client.ratelimit.GitHubRateLimitListener;
 import io.github.piotr_janczukowicz.http.HttpHeaders;
 import io.github.piotr_janczukowicz.http.client.HttpCallObserver;
@@ -18,13 +17,17 @@ import io.github.piotr_janczukowicz.testsupport.UnitTest;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import nl.altindag.log.LogCaptor;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @UnitTest
+@Isolated
 class GitHubClientConfigurationTest {
 
     @Test
@@ -253,6 +256,17 @@ class GitHubClientConfigurationTest {
         assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("/api/v3/");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"https://my_host.example/", "http://under_score:8080/api/v3/"})
+    void build_shouldRefuseAHostJavaCannotParse_whenTheNameHasAnUnderscore(final String baseUri) {
+        final GitHubClientConfiguration.Builder builder =
+                GitHubClientConfiguration.builder().baseUri(URI.create(baseUri));
+
+        final Throwable thrown = catchThrowable(builder::build);
+
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("host");
+    }
+
     @Test
     void build_shouldAcceptGhesBaseUriWithoutTrailingSlash_whenPathEndsInApiV3() {
         final GitHubClientConfiguration.Builder builder = GitHubClientConfiguration.builder()
@@ -270,14 +284,19 @@ class GitHubClientConfigurationTest {
             value = GitHubFlavor.class,
             names = {"CLOUD", "GHEC"})
     void build_shouldWarnAndSucceed_whenFlavorIsNotGhesButBaseUriIsAGhesApi(final GitHubFlavor flavor) {
+        final URI ghesBase =
+                URI.create("https://ghe-warning-" + flavor.name().toLowerCase(Locale.ROOT) + ".example/api/v3/");
         final GitHubClientConfiguration.Builder builder =
-                GitHubClientConfiguration.builder().baseUri(TestHosts.GHES).flavor(flavor);
+                GitHubClientConfiguration.builder().baseUri(ghesBase).flavor(flavor);
 
         final GitHubClientConfiguration configuration;
         try (final LogCaptor logs = LogCaptor.forClass(GitHubTargetChecks.class)) {
             configuration = builder.build();
 
-            assertThat(logs.getWarnLogs()).singleElement().asString().contains(flavor.toString());
+            assertThat(logsAbout(logs, ghesBase.getHost()))
+                    .singleElement()
+                    .asString()
+                    .contains(flavor.toString());
         }
 
         assertThat(configuration.flavor()).contains(flavor);
@@ -291,8 +310,12 @@ class GitHubClientConfigurationTest {
         try (final LogCaptor logs = LogCaptor.forClass(GitHubTargetChecks.class)) {
             builder.build();
 
-            assertThat(logs.getWarnLogs()).isEmpty();
+            assertThat(logsAbout(logs, TestHosts.GITHUB.getHost())).isEmpty();
         }
+    }
+
+    private static List<String> logsAbout(final LogCaptor logs, final String host) {
+        return logs.getWarnLogs().stream().filter(line -> line.contains(host)).toList();
     }
 
     private static GitHubClientConfiguration.Builder ghesBuilder(final GhesVersion version) {
@@ -361,13 +384,32 @@ class GitHubClientConfigurationTest {
     }
 
     @Test
+    void transport_shouldKeepOneRequestInFlight_whenOnlyATimeoutIsChanged() {
+        final GitHubClientConfiguration.Builder builder = GitHubClientConfiguration.builder();
+
+        final GitHubClientConfiguration configuration = builder.transport(
+                        transport -> transport.connectTimeout(Duration.ofSeconds(3)))
+                .build();
+
+        assertSoftly(softly -> {
+            softly.assertThat(configuration.transport().connectTimeout()).isEqualTo(Duration.ofSeconds(3));
+            softly.assertThat(configuration.transport().maxConcurrentRequests()).isEqualTo(1);
+            softly.assertThat(configuration.transport().maxIdleConnections()).isEqualTo(1);
+        });
+    }
+
+    @Test
+    void transport_shouldRefuse_whenTheCustomiserReturnsNull() {
+        final GitHubClientConfiguration.Builder builder = GitHubClientConfiguration.builder();
+
+        final Throwable thrown = catchThrowable(() -> builder.transport(transport -> null));
+
+        assertThat(thrown).isInstanceOf(NullPointerException.class);
+    }
+
+    @Test
     void builder_shouldKeepEverySetting_whenAllSet() {
         final HttpHeaders headers = HttpHeaders.of("X-Team", "platform");
-        final HttpTransportConfiguration transport = HttpTransportConfiguration.builder()
-                .maxResponseBytes(1024)
-                .maxConcurrentRequests(4)
-                .maxSlotWait(Duration.ofSeconds(5))
-                .build();
         final RetryConfiguration retry =
                 RetryConfiguration.builder().maxRateLimitAttempts(3).build();
         final ConditionalCacheConfiguration cache =
@@ -377,7 +419,10 @@ class GitHubClientConfigurationTest {
         final GitHubClientConfiguration.Builder builder = GitHubClientConfiguration.builder()
                 .baseUri(TestHosts.GHES)
                 .defaultHeaders(headers)
-                .transport(transport)
+                .transport(transport -> transport
+                        .maxResponseBytes(1024)
+                        .maxConcurrentRequests(4)
+                        .maxSlotWait(Duration.ofSeconds(5)))
                 .retry(retry)
                 .mutationInterval(Duration.ofSeconds(2))
                 .conditionalCache(cache)
@@ -390,7 +435,9 @@ class GitHubClientConfigurationTest {
         assertSoftly(softly -> {
             softly.assertThat(settings.baseUri()).isEqualTo(TestHosts.GHES);
             softly.assertThat(settings.defaultHeaders()).isSameAs(headers);
-            softly.assertThat(settings.transport()).isSameAs(transport);
+            softly.assertThat(settings.transport().maxResponseBytes()).isEqualTo(1024);
+            softly.assertThat(settings.transport().maxConcurrentRequests()).isEqualTo(4);
+            softly.assertThat(settings.transport().maxSlotWait()).isEqualTo(Duration.ofSeconds(5));
             softly.assertThat(settings.retry()).isSameAs(retry);
             softly.assertThat(settings.mutationInterval()).isEqualTo(Duration.ofSeconds(2));
             softly.assertThat(settings.conditionalCache()).isSameAs(cache);
@@ -416,5 +463,98 @@ class GitHubClientConfigurationTest {
             softly.assertThat(catchThrowable(() -> builder.mutationInterval(null)))
                     .isInstanceOf(NullPointerException.class);
         });
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "x-github-api-version, X-GitHub-Api-Version",
+        "user-agent, User-Agent",
+        "authorization, Authorization",
+        "AUTHORIZATION, Authorization"
+    })
+    void build_shouldRefuse_whenDefaultHeadersSetAHeaderOfTheClient(final String header, final String named) {
+        final GitHubClientConfiguration.Builder builder =
+                GitHubClientConfiguration.builder().defaultHeaders(HttpHeaders.of(header, "other"));
+
+        final Throwable thrown = catchThrowable(builder::build);
+
+        assertThat(thrown)
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageStartingWith("defaultHeaders must not set " + named);
+    }
+
+    @Test
+    void build_shouldPointToTheAuthenticationProviders_whenDefaultHeadersSetAuthorization() {
+        final GitHubClientConfiguration.Builder builder =
+                GitHubClientConfiguration.builder().defaultHeaders(HttpHeaders.of("Authorization", "Bearer token"));
+
+        final Throwable thrown = catchThrowable(builder::build);
+
+        assertThat(thrown)
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("authentication provider")
+                .hasMessageNotContaining("Bearer token");
+    }
+
+    @Test
+    void build_shouldAcceptZeroMutationInterval_whenTheBaseUriIsAGhesApiWithoutAFlavor() {
+        final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
+                .baseUri(TestHosts.GHES)
+                .mutationInterval(Duration.ZERO)
+                .build();
+
+        assertThat(configuration.mutationInterval()).isEqualTo(Duration.ZERO);
+    }
+
+    @Test
+    void build_shouldRejectZeroMutationInterval_whenTheBaseUriIsGithubComWithoutAFlavor() {
+        final GitHubClientConfiguration.Builder builder =
+                GitHubClientConfiguration.builder().baseUri(TestHosts.GITHUB).mutationInterval(Duration.ZERO);
+
+        final Throwable thrown = catchThrowable(builder::build);
+
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("mutationInterval");
+    }
+
+    @Test
+    void build_shouldRejectZeroMutationInterval_whenTheFlavorIsCloudOnAGhesBase() {
+        final GitHubClientConfiguration.Builder builder = GitHubClientConfiguration.builder()
+                .baseUri(TestHosts.GHES)
+                .flavor(GitHubFlavor.CLOUD)
+                .mutationInterval(Duration.ZERO);
+
+        final Throwable thrown = catchThrowable(builder::build);
+
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("mutationInterval");
+    }
+
+    @Test
+    void build_shouldKeepTheBuilderBaseUri_whenTheBaseUriHasNoTrailingSlash() {
+        final GitHubClientConfiguration.Builder builder =
+                GitHubClientConfiguration.builder().baseUri(URI.create("https://ghe.example/api/v3"));
+
+        final GitHubClientConfiguration first = builder.build();
+        final GitHubClientConfiguration second = builder.build();
+
+        assertSoftly(softly -> {
+            softly.assertThat(first.baseUri()).isEqualTo(URI.create("https://ghe.example/api/v3/"));
+            softly.assertThat(second.baseUri()).isEqualTo(first.baseUri());
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "https://uploads.example/up?x=1",
+                "https://uploads.example/up#fragment",
+                "https://user@uploads.example/up"
+            })
+    void build_shouldRefuse_whenTheUploadsUriCarriesAQueryAFragmentOrUserInfo(final String uploads) {
+        final GitHubClientConfiguration.Builder builder =
+                GitHubClientConfiguration.builder().uploadsUri(URI.create(uploads));
+
+        final Throwable thrown = catchThrowable(builder::build);
+
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("uploadsUri");
     }
 }

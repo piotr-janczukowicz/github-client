@@ -2,6 +2,7 @@ package io.github.piotr_janczukowicz.github.client.app;
 
 import io.github.piotr_janczukowicz.github.client.GitHubClient;
 import io.github.piotr_janczukowicz.github.client.exception.GitHubApiException;
+import io.github.piotr_janczukowicz.github.client.exception.GitHubInstallationTokenUnavailableException;
 import io.github.piotr_janczukowicz.http.client.authentication.Authentication;
 import io.github.piotr_janczukowicz.json.JsonDecodeException;
 import java.io.UncheckedIOException;

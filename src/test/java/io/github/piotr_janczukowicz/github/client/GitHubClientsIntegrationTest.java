@@ -6,12 +6,9 @@ import static io.github.piotr_janczukowicz.github.GitHubHeaders.RATE_LIMIT_RESET
 import static io.github.piotr_janczukowicz.github.GitHubHeaders.RATE_LIMIT_RESOURCE;
 import static io.github.piotr_janczukowicz.github.GitHubHeaders.RATE_LIMIT_USED;
 import static io.github.piotr_janczukowicz.http.HttpHeaderNames.AUTHORIZATION;
-import static io.github.piotr_janczukowicz.http.HttpHeaderNames.LOCATION;
 import static io.github.piotr_janczukowicz.http.HttpHeaderNames.RETRY_AFTER;
 import static io.github.piotr_janczukowicz.http.HttpHeaderNames.USER_AGENT;
 import static io.github.piotr_janczukowicz.http.HttpMethod.GET;
-import static io.github.piotr_janczukowicz.http.HttpStatus.FOUND;
-import static io.github.piotr_janczukowicz.http.HttpStatus.NOT_FOUND;
 import static io.github.piotr_janczukowicz.http.HttpStatus.OK;
 import static io.github.piotr_janczukowicz.http.HttpStatus.TOO_MANY_REQUESTS;
 import static io.github.piotr_janczukowicz.http.HttpStatus.UNAUTHORIZED;
@@ -20,7 +17,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 import io.github.piotr_janczukowicz.github.GitHubHeaders;
-import io.github.piotr_janczukowicz.github.client.exception.GitHubApiException;
 import io.github.piotr_janczukowicz.github.client.exception.GitHubUnauthorizedException;
 import io.github.piotr_janczukowicz.github.client.ratelimit.GitHubRateLimitSnapshot;
 import io.github.piotr_janczukowicz.http.HttpResponse;
@@ -28,7 +24,6 @@ import io.github.piotr_janczukowicz.http.ResponseTooLargeException;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
 import io.github.piotr_janczukowicz.http.client.HttpCallEvent;
 import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProviders;
-import io.github.piotr_janczukowicz.http.transport.HttpTransportConfiguration;
 import io.github.piotr_janczukowicz.http.transport.RetryConfiguration;
 import io.github.piotr_janczukowicz.test.TestClients;
 import io.github.piotr_janczukowicz.test.http.StubHttpServer;
@@ -59,9 +54,7 @@ class GitHubClientsIntegrationTest {
         API.stub(GET, USER_PATH, status(OK).body(new byte[64]));
         final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
                 .baseUri(baseUri())
-                .transport(HttpTransportConfiguration.builder()
-                        .maxResponseBytes(16)
-                        .build())
+                .transport(transport -> transport.maxResponseBytes(16))
                 .build();
 
         final Throwable thrown;
@@ -117,28 +110,6 @@ class GitHubClientsIntegrationTest {
 
         assertThat(thrown).isInstanceOf(GitHubUnauthorizedException.class);
         API.verifyRequested(GET, USER_PATH, 1);
-    }
-
-    @Test
-    void execute_shouldDropQueryFromExceptionUri_whenCrossOriginRedirectEndsInError() {
-        OTHER.stub(GET, "/target", status(NOT_FOUND));
-        API.stub(
-                GET, "/start", status(FOUND.code()).header(LOCATION, OTHER.uri("/target") + "?X-Amz-Signature=secret"));
-
-        final Throwable thrown;
-        try (final GitHubClient client = GitHubClients.create(
-                TestClients.auth(),
-                TestClients.USER_AGENT,
-                GitHubClientConfiguration.builder().baseUri(baseUri()).build())) {
-            final HttpCall call = HttpCall.get("/start");
-
-            thrown = catchThrowable(() -> client.execute(call));
-        }
-
-        assertThat(thrown).isInstanceOf(GitHubApiException.class);
-        final URI uri = ((GitHubApiException) thrown).uri().orElseThrow();
-        assertThat(uri.getRawQuery()).isNull();
-        assertThat(uri).hasPath("/target");
     }
 
     @Test

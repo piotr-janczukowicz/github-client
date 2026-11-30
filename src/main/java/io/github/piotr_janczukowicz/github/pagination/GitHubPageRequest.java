@@ -1,16 +1,14 @@
 package io.github.piotr_janczukowicz.github.pagination;
 
 import io.github.piotr_janczukowicz.pagination.PaginationConfiguration;
-import java.util.Map;
-import java.util.OptionalInt;
 
 /**
  * Sealed pagination token for GitHub list endpoints.
  *
- * <p>Factories and record constructors validate {@code page} and explicit {@code perPage} at creation. The effective
- * {@code per_page} is resolved when the request is bound: explicit {@code perPage} must not exceed the endpoint maximum
- * (100 unless the client bind overrides it). {@link PaginationConfiguration#perPage()} is the default sent when the
- * request omits {@code perPage}.
+ * <p>Factories and record constructors validate {@code page} and an explicit {@code pageSize} at creation. The
+ * effective {@code per_page} is resolved when the request is bound: an explicit {@code pageSize} must not exceed the
+ * endpoint maximum (100 unless the client bind overrides it). {@link PaginationConfiguration#perPage()} is the default
+ * sent when the request omits it.
  */
 public sealed interface GitHubPageRequest
         permits GitHubPageNumberRequest,
@@ -19,21 +17,6 @@ public sealed interface GitHubPageRequest
                 GitHubCursorRequest,
                 GitHubDeliveryCursorRequest,
                 GitHubStartIndexRequest {
-
-    /**
-     * Explicit {@code per_page} from the factory, if any.
-     *
-     * @return per-page size when set at creation; empty to use client configuration at bind
-     */
-    OptionalInt explicitPerPage();
-
-    /**
-     * Writes this token's query parameters ({@code page}, {@code since}, or cursor params) into {@code query}. Does not
-     * write {@code per_page}.
-     *
-     * @param query mutable query map
-     */
-    void addQuery(Map<String, String> query);
 
     /**
      * First page; per-page size comes from client configuration at bind.

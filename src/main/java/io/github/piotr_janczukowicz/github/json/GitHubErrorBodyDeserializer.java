@@ -1,7 +1,9 @@
 package io.github.piotr_janczukowicz.github.json;
 
-import io.github.piotr_janczukowicz.github.GitHubErrorBody;
-import io.github.piotr_janczukowicz.json.jackson.JsonNodes;
+import io.github.piotr_janczukowicz.github.client.exception.GitHubValidationError;
+import io.github.piotr_janczukowicz.github.client.internal.GitHubErrorBody;
+import io.github.piotr_janczukowicz.http.HttpErrorBodies;
+import io.github.piotr_janczukowicz.json.jackson.internal.JsonNodes;
 import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -29,20 +31,20 @@ final class GitHubErrorBodyDeserializer extends StdDeserializer<GitHubErrorBody>
                 parseErrors(tree.get("errors")));
     }
 
-    private static List<GitHubErrorBody.Item> parseErrors(final @Nullable JsonNode errors) {
+    private static List<GitHubValidationError> parseErrors(final @Nullable JsonNode errors) {
         if (errors == null || !errors.isArray()) {
             return List.of();
         }
-        final List<GitHubErrorBody.Item> items = new ArrayList<>();
+        final List<GitHubValidationError> items = new ArrayList<>();
         for (final JsonNode item : errors) {
             if (item.isString()) {
-                items.add(new GitHubErrorBody.Item(null, null, null, item.asString()));
+                items.add(new GitHubValidationError(null, null, null, HttpErrorBodies.scrubbed(item.asString())));
             } else if (item.isObject()) {
-                items.add(new GitHubErrorBody.Item(
-                        JsonNodes.text(item, "resource"),
-                        JsonNodes.text(item, "field"),
-                        JsonNodes.text(item, "code"),
-                        JsonNodes.text(item, "message")));
+                items.add(new GitHubValidationError(
+                        HttpErrorBodies.scrubbed(JsonNodes.text(item, "resource")),
+                        HttpErrorBodies.scrubbed(JsonNodes.text(item, "field")),
+                        HttpErrorBodies.scrubbed(JsonNodes.text(item, "code")),
+                        HttpErrorBodies.scrubbed(JsonNodes.text(item, "message"))));
             }
         }
         return List.copyOf(items);

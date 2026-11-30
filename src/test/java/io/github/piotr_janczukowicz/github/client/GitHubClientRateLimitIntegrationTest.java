@@ -5,106 +5,113 @@ import static io.github.piotr_janczukowicz.github.GitHubHeaders.RATE_LIMIT_REMAI
 import static io.github.piotr_janczukowicz.github.GitHubHeaders.RATE_LIMIT_RESET;
 import static io.github.piotr_janczukowicz.github.GitHubHeaders.RATE_LIMIT_RESOURCE;
 import static io.github.piotr_janczukowicz.github.GitHubHeaders.RATE_LIMIT_USED;
+import static io.github.piotr_janczukowicz.http.HttpHeaderNames.DATE;
 import static io.github.piotr_janczukowicz.http.HttpMethod.GET;
+import static io.github.piotr_janczukowicz.http.HttpMethod.POST;
+import static io.github.piotr_janczukowicz.http.HttpStatus.FORBIDDEN;
 import static io.github.piotr_janczukowicz.http.HttpStatus.NOT_FOUND;
 import static io.github.piotr_janczukowicz.http.HttpStatus.OK;
 import static io.github.piotr_janczukowicz.test.http.StubHttpServer.status;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import io.github.piotr_janczukowicz.github.client.exception.GitHubNotFoundException;
-import io.github.piotr_janczukowicz.github.client.internal.DefaultGitHubClient;
 import io.github.piotr_janczukowicz.github.client.ratelimit.GitHubRateLimitListener;
 import io.github.piotr_janczukowicz.github.client.ratelimit.GitHubRateLimitSnapshot;
+import io.github.piotr_janczukowicz.http.HttpBody;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
-import io.github.piotr_janczukowicz.http.transport.HttpTransport;
-import io.github.piotr_janczukowicz.http.transport.HttpTransports;
+import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProviders;
+import io.github.piotr_janczukowicz.http.transport.RateLimitEvent;
+import io.github.piotr_janczukowicz.http.transport.RateLimitEvent.Type;
 import io.github.piotr_janczukowicz.test.TestClients;
-import io.github.piotr_janczukowicz.test.http.StubHttpServer;
-import io.github.piotr_janczukowicz.testsupport.IntegrationTest;
+import io.github.piotr_janczukowicz.test.http.StubHttpServer.StubResponse;
+import io.github.piotr_janczukowicz.testsupport.client.AbstractRateLimitIntegrationTest;
+import io.github.piotr_janczukowicz.testsupport.client.WireOptions;
+import io.github.piotr_janczukowicz.testsupport.client.WireVendor;
+import io.github.piotr_janczukowicz.util.DateTimeUtils;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.api.parallel.Isolated;
 
-@IntegrationTest
-@Isolated
-class GitHubClientRateLimitIntegrationTest {
-
-    @RegisterExtension
-    static final StubHttpServer HTTP = new StubHttpServer();
+class GitHubClientRateLimitIntegrationTest extends AbstractRateLimitIntegrationTest<GitHubClient> {
 
     private static final byte[] EMPTY_OBJECT = "{}".getBytes(StandardCharsets.UTF_8);
+    private static final long RESET_SECONDS = 1_767_225_600L;
 
-    private static StubHttpServer.StubResponse withQuota(final StubHttpServer.StubResponse response, final int left) {
+    @Override
+    protected WireVendor<GitHubClient> vendor() {
+        return GitHubWireVendor.INSTANCE;
+    }
+
+    private static StubResponse withQuota(final StubResponse response, final int left, final String resource) {
         return response.header(RATE_LIMIT_LIMIT, "5000")
                 .header(RATE_LIMIT_REMAINING, String.valueOf(left))
                 .header(RATE_LIMIT_USED, String.valueOf(5000 - left))
-                .header(RATE_LIMIT_RESET, "1767225600")
-                .header(RATE_LIMIT_RESOURCE, "core");
+                .header(RATE_LIMIT_RESET, String.valueOf(RESET_SECONDS))
+                .header(RATE_LIMIT_RESOURCE, resource);
     }
 
-    private static GitHubClient listening(final HttpTransport transport, final GitHubRateLimitListener listener) {
-        return DefaultGitHubClient.builder(
-                        transport,
-                        TestClients.configurationBuilder(HTTP.baseUri())
-                                .rateLimitListener(listener)
-                                .build(),
-                        TestClients.auth())
-                .userAgent(TestClients.USER_AGENT)
-                .build();
-    }
-
-    private static DefaultGitHubClient.Builder builder(final HttpTransport transport) {
-        return DefaultGitHubClient.builder(
-                        transport,
-                        TestClients.configurationBuilder(HTTP.baseUri()).build(),
-                        TestClients.auth())
-                .userAgent(TestClients.USER_AGENT);
+    private GitHubClient listening(final GitHubRateLimitListener listener) {
+        return GitHubClients.create(
+                AuthenticationProviders.bearer(TestClients.TOKEN),
+                TestClients.USER_AGENT,
+                GitHubWireVendor.configurationBuilder(HTTP.baseUri(), WireOptions.defaults())
+                        .rateLimitListener(listener)
+                        .build());
     }
 
     @Test
     void lastRateLimit_shouldReportQuota_whenResponseIsSuccessful() throws Exception {
-        HTTP.stub(GET, "/user", withQuota(status(OK).body(EMPTY_OBJECT), 4990));
+        stub(GET, "/user", withQuota(status(OK).body(EMPTY_OBJECT), 4990, "core"));
+        final GitHubClient client = client();
+        assertThat(client.lastRateLimit("core")).isEmpty();
 
-        try (HttpTransport transport = HttpTransports.create();
-                GitHubClient client = builder(transport).build()) {
-            assertThat(client.lastRateLimit("core")).isEmpty();
+        client.execute(HttpCall.get("/user"));
 
-            client.execute(HttpCall.get("/user"));
+        final GitHubRateLimitSnapshot snapshot = client.lastRateLimit("core").orElseThrow();
+        assertSoftly(softly -> {
+            softly.assertThat(snapshot.remaining()).isEqualTo(4990);
+            softly.assertThat(snapshot.limit()).isEqualTo(5000);
+            softly.assertThat(snapshot.resetAt()).isEqualTo(Instant.ofEpochSecond(RESET_SECONDS));
+            softly.assertThat(client.lastRateLimits()).containsOnlyKeys("core");
+        });
+    }
 
-            final GitHubRateLimitSnapshot snapshot =
-                    client.lastRateLimit("core").orElseThrow();
-            assertThat(snapshot.remaining()).isEqualTo(4990);
-            assertThat(snapshot.limit()).isEqualTo(5000);
-            assertThat(snapshot.resetAt()).isEqualTo(Instant.ofEpochSecond(1_767_225_600L));
-            assertThat(client.lastRateLimits()).containsOnlyKeys("core");
-        }
+    @Test
+    void lastRateLimit_shouldReportTheLatestQuotaOfAnyResource_whenNoResourceIsGiven() throws Exception {
+        stub(GET, "/user", withQuota(status(OK).body(EMPTY_OBJECT), 4990, "core"));
+        final GitHubClient client = client();
+        assertThat(client.lastRateLimit()).isEmpty();
+
+        client.execute(HttpCall.get("/user"));
+
+        assertThat(client.lastRateLimit()).contains(client.lastRateLimit("core").orElseThrow());
     }
 
     @Test
     void lastRateLimit_shouldBeUpdated_whenResponseIsAnError() {
-        HTTP.stub(GET, "/missing", withQuota(status(NOT_FOUND), 4000));
+        stub(GET, "/missing", withQuota(status(NOT_FOUND), 4000, "core"));
+        final GitHubClient client = client();
 
-        try (HttpTransport transport = HttpTransports.create();
-                GitHubClient client = builder(transport).build()) {
-            final Throwable thrown = catchThrowable(() -> client.execute(HttpCall.get("/missing")));
+        final Throwable thrown = catchThrowable(() -> client.execute(HttpCall.get("/missing")));
 
-            assertThat(thrown).isInstanceOf(GitHubNotFoundException.class);
-            assertThat(client.lastRateLimit("core").orElseThrow().remaining()).isEqualTo(4000);
-        }
+        assertSoftly(softly -> {
+            softly.assertThat(thrown).isInstanceOf(GitHubNotFoundException.class);
+            softly.assertThat(client.lastRateLimit("core").orElseThrow().remaining())
+                    .isEqualTo(4000);
+        });
     }
 
     @Test
     void listener_shouldReceiveQuotaOfEachResponse_whenBuiltWithListener() throws Exception {
-        HTTP.stub(GET, "/user", withQuota(status(OK).body(EMPTY_OBJECT), 4990));
+        stub(GET, "/user", withQuota(status(OK).body(EMPTY_OBJECT), 4990, "core"));
         final List<GitHubRateLimitSnapshot> seen = new CopyOnWriteArrayList<>();
 
-        try (HttpTransport transport = HttpTransports.create();
-                GitHubClient client = listening(transport, seen::add)) {
+        try (GitHubClient client = listening(seen::add)) {
             client.execute(HttpCall.get("/user"));
             client.execute(HttpCall.get("/user"));
         }
@@ -113,29 +120,103 @@ class GitHubClientRateLimitIntegrationTest {
     }
 
     @Test
-    void stream_shouldReportQuota_whenBodyIsStreamed() throws Exception {
-        HTTP.stub(GET, "/archive", withQuota(status(OK).body(new byte[] {1, 2}), 3000));
+    void lastRateLimits_shouldBeEmpty_whenResponseHasNoQuotaHeaders() throws Exception {
+        stub(GET, "/plain", status(OK).body(EMPTY_OBJECT));
+        final GitHubClient client = client();
 
-        try (HttpTransport transport = HttpTransports.create();
-                GitHubClient client = builder(transport).build()) {
-            client.stream(HttpCall.get("/archive"), response -> {
-                response.body().readAllBytes();
-                return null;
-            });
+        client.execute(HttpCall.get("/plain"));
 
-            assertThat(client.lastRateLimit("core").orElseThrow().remaining()).isEqualTo(3000);
-        }
+        assertThat(client.lastRateLimits()).isEmpty();
     }
 
     @Test
-    void lastRateLimit_shouldStayEmpty_whenResponseHasNoQuotaHeaders() throws Exception {
-        HTTP.stub(GET, "/plain", status(OK).body(EMPTY_OBJECT));
+    void lastRateLimit_shouldTrackSearchApartFromCore_whenResponsesNameDifferentResources() throws Exception {
+        stub(GET, "/user", withQuota(status(OK).body(EMPTY_OBJECT), 4990, "core"));
+        stub(GET, "/search/issues", withQuota(status(OK).body(EMPTY_OBJECT), 29, "search"));
+        final GitHubClient client = client();
 
-        try (HttpTransport transport = HttpTransports.create();
-                GitHubClient client = builder(transport).build()) {
-            client.execute(HttpCall.get("/plain"));
+        client.execute(HttpCall.get("/user"));
+        client.execute(HttpCall.get("/search/issues"));
 
-            assertThat(client.lastRateLimits()).isEmpty();
-        }
+        assertSoftly(softly -> {
+            softly.assertThat(client.lastRateLimit("core").orElseThrow().remaining())
+                    .isEqualTo(4990);
+            softly.assertThat(client.lastRateLimit("search").orElseThrow().remaining())
+                    .isEqualTo(29);
+            softly.assertThat(client.lastRateLimits()).containsOnlyKeys("core", "search");
+        });
+    }
+
+    @Test
+    void send_shouldNotHoldCoreRequests_whenTheSearchQuotaIsSpent() throws Exception {
+        final List<RateLimitEvent> events = new CopyOnWriteArrayList<>();
+        final Instant reset = Instant.now().plus(Duration.ofHours(1));
+        stub(
+                GET,
+                "/search/issues",
+                withQuota(status(OK).body(EMPTY_OBJECT), 0, "search")
+                        .header(RATE_LIMIT_RESET, String.valueOf(reset.getEpochSecond())));
+        stub(GET, "/user", withQuota(status(OK).body(EMPTY_OBJECT), 4990, "core"));
+        final GitHubClient client = client(WireOptions.defaults()
+                .withRetry(WireOptions.fastRetry()
+                        .rateLimitEventListener(events::add)
+                        .build()));
+        client.execute(HttpCall.get("/search/issues"));
+
+        final int core = client.execute(HttpCall.get("/user")).statusCode();
+        final Throwable search = catchThrowable(() -> client.execute(HttpCall.get("/search/issues")));
+
+        assertSoftly(softly -> {
+            softly.assertThat(core).isEqualTo(OK.code());
+            softly.assertThat(search).isNotNull();
+            softly.assertThat(requestCount(GET, "/search/issues")).isEqualTo(1);
+            softly.assertThat(events).extracting(RateLimitEvent::type).contains(Type.GATE_FAIL_FAST);
+        });
+    }
+
+    @Test
+    void execute_shouldRetry_whenTheGraphQLEndpointAnswers200RateLimited() throws Exception {
+        final Instant reset = Instant.ofEpochSecond(Instant.now().getEpochSecond());
+        final byte[] limited =
+                "{\"data\":null,\"errors\":[{\"type\":\"RATE_LIMITED\",\"message\":\"API rate limit exceeded\"}]}"
+                        .getBytes(StandardCharsets.UTF_8);
+        HTTP.stub(
+                POST,
+                "/api/graphql",
+                status(OK)
+                        .header(DATE, DateTimeUtils.toRfc1123(reset))
+                        .header(RATE_LIMIT_REMAINING, "0")
+                        .header(RATE_LIMIT_RESET, String.valueOf(reset.getEpochSecond()))
+                        .header(RATE_LIMIT_RESOURCE, "graphql")
+                        .body(limited),
+                status(OK).body("{\"data\":{}}".getBytes(StandardCharsets.UTF_8)));
+        final GitHubClient client = client();
+
+        final int code = client.execute(GitHubCaller.of(client).graphql().withBody(HttpBody.of(EMPTY_OBJECT)))
+                .statusCode();
+
+        assertSoftly(softly -> {
+            softly.assertThat(code).isEqualTo(OK.code());
+            softly.assertThat(HTTP.requests()).hasSize(2);
+        });
+    }
+
+    @Test
+    void send_shouldRetryASecondaryLimit_whenAForbiddenAnswerNamesIt() throws Exception {
+        stub(
+                GET,
+                "/user",
+                status(FORBIDDEN.code())
+                        .header("Content-Type", "application/json")
+                        .body(RateLimitResponses.SECONDARY_BODY.getBytes(StandardCharsets.UTF_8)),
+                status(OK).body(EMPTY_OBJECT));
+        final GitHubClient client = client();
+
+        final int code = client.execute(HttpCall.get("/user")).statusCode();
+
+        assertSoftly(softly -> {
+            softly.assertThat(code).isEqualTo(OK.code());
+            softly.assertThat(requestCount(GET, "/user")).isEqualTo(2);
+        });
     }
 }

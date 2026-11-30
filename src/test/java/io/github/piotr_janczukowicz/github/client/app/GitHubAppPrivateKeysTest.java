@@ -15,14 +15,14 @@ import org.junit.jupiter.api.Test;
 class GitHubAppPrivateKeysTest {
 
     @Test
-    void parse_shouldReadPkcs8Pem() {
+    void parse_shouldReadTheKey_whenThePemIsPkcs8() {
         final PrivateKey key = GitHubAppPrivateKeys.parse(AppKeys.pkcs8Pem());
 
         assertThat(key.getEncoded()).isEqualTo(AppKeys.pair().getPrivate().getEncoded());
     }
 
     @Test
-    void parse_shouldReadPkcs1PemWhichIsWhatGitHubHandsOut() {
+    void parse_shouldReadTheKey_whenThePemIsPkcs1() {
         final PrivateKey key = GitHubAppPrivateKeys.parse(AppKeys.pkcs1Pem());
 
         assertSoftly(softly -> {
@@ -33,7 +33,7 @@ class GitHubAppPrivateKeysTest {
     }
 
     @Test
-    void parse_shouldTolerateSurroundingWhitespaceAndWindowsLineEndings() {
+    void parse_shouldTolerateWhitespaceAndWindowsLineEndings_whenTheyWrapThePem() {
         final String pem = "\n  " + AppKeys.pkcs1Pem().replace("\n", "\r\n") + "\n\n";
 
         assertThat(GitHubAppPrivateKeys.parse(pem).getEncoded())
@@ -124,7 +124,7 @@ class GitHubAppPrivateKeysTest {
     }
 
     @Test
-    void parse_shouldRejectInvalidBase64WithoutEchoingIt() {
+    void parse_shouldRejectTheKeyWithoutEchoingIt_whenBase64IsInvalid() {
         final Throwable thrown = catchThrowable(() -> GitHubAppPrivateKeys.parse(
                 "-----BEGIN RSA PRIVATE KEY-----\n!!!secret-looking!!!\n-----END RSA PRIVATE KEY-----"));
 
@@ -173,7 +173,7 @@ class GitHubAppPrivateKeysTest {
     }
 
     @Test
-    void constructor_shouldRejectInstantiation() throws Exception {
+    void constructor_shouldThrow_whenCalledReflectively() throws Exception {
         final Constructor<GitHubAppPrivateKeys> constructor = GitHubAppPrivateKeys.class.getDeclaredConstructor();
         constructor.setAccessible(true);
 

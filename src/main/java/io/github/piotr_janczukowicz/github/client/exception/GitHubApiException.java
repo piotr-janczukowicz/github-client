@@ -1,7 +1,5 @@
 package io.github.piotr_janczukowicz.github.client.exception;
 
-import static io.github.piotr_janczukowicz.util.StringUtils.isBlank;
-
 import io.github.piotr_janczukowicz.github.GitHubHeaders;
 import io.github.piotr_janczukowicz.http.HttpErrorBodies;
 import io.github.piotr_janczukowicz.http.HttpHeaders;
@@ -40,27 +38,11 @@ public sealed class GitHubApiException extends HttpException
     private final @Nullable String requestId;
 
     /**
-     * Creates an exception for {@code statusCode} with GitHub's {@code message}.
-     *
-     * @param statusCode HTTP status from the response
-     * @param message GitHub {@code message} field, or a fallback status line
-     * @param documentationUrl GitHub {@code documentation_url}, or {@code null}
-     * @param rawBody response body as text, or {@code null}
-     */
-    public GitHubApiException(
-            final int statusCode,
-            final String message,
-            final @Nullable String documentationUrl,
-            final @Nullable String rawBody) {
-        this(statusCode, message, documentationUrl, rawBody, HttpHeaders.empty(), null, null);
-    }
-
-    /**
      * Creates an exception with request and response metadata.
      *
      * @param statusCode HTTP status from the response
      * @param message GitHub {@code message} field, or a fallback status line
-     * @param documentationUrl GitHub {@code documentation_url}, or {@code null}
+     * @param documentationUrl GitHub {@code documentation_url}, or {@code null} if there is none
      * @param rawBody response body as text, or {@code null}
      * @param headers response headers
      * @param method request method, or {@code null}
@@ -71,16 +53,16 @@ public sealed class GitHubApiException extends HttpException
             final String message,
             final @Nullable String documentationUrl,
             final @Nullable String rawBody,
-            final @Nullable HttpHeaders headers,
+            final HttpHeaders headers,
             final @Nullable HttpMethod method,
             final @Nullable URI uri) {
         super(statusCode, HttpErrorBodies.truncated(message), rawBody, headers, method, uri);
-        this.documentationUrl = blankToNull(documentationUrl);
-        this.requestId = requestIdOf(headers);
+        this.documentationUrl = documentationUrl;
+        this.requestId = headers.get(GitHubHeaders.REQUEST_ID).orElse(null);
     }
 
     /**
-     * GitHub {@code documentation_url} when the body included a non-blank value.
+     * GitHub {@code documentation_url} when there is one.
      *
      * @return documentation URL, or empty
      */
@@ -95,16 +77,5 @@ public sealed class GitHubApiException extends HttpException
      */
     public Optional<String> requestId() {
         return Optional.ofNullable(requestId);
-    }
-
-    private static @Nullable String requestIdOf(final @Nullable HttpHeaders headers) {
-        if (headers == null) {
-            return null;
-        }
-        return headers.get(GitHubHeaders.REQUEST_ID).orElse(null);
-    }
-
-    private static @Nullable String blankToNull(final @Nullable String value) {
-        return isBlank(value) ? null : value;
     }
 }

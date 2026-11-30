@@ -21,6 +21,16 @@ GitHubClient client = GitHubClients.create(
                 .build());
 ```
 
+## How a limit is read
+
+A response is a rate limit when GitHub answers 429, or answers 403 with a message that names a secondary limit, with
+`x-ratelimit-remaining: 0`, or with a positive `retry-after` next to the `x-ratelimit-*` headers. A 403 that only
+reports a missing permission is not one. The GraphQL endpoint answers a rate limit with a 200 whose body carries the
+error, so the client also reads the body of a 200 answer to a GraphQL request.
+
+A primary limit holds back the bucket it applies to, and a secondary limit holds back every bucket. A successful
+response can use up the quota without being a rejection. The sections below give each case.
+
 ## Primary limits
 
 When GitHub answers 403 or 429 with `x-ratelimit-remaining: 0`, the client waits until `x-ratelimit-reset` and retries.
@@ -28,8 +38,8 @@ It measures time against the server's `Date` header and adds random jitter (`rat
 so threads released by the same limit do not resume together.
 
 Limits are higher for resources owned by GitHub Enterprise Cloud: 15,000 per hour instead of 5,000 for GitHub Apps and
-OAuth apps owned by an Enterprise Cloud organization, installation tokens, and `GITHUB_TOKEN` on Enterprise Cloud account
-resources. The client reads the actual limit from the `x-ratelimit-*` headers, so no configuration is needed.
+OAuth apps owned by an Enterprise Cloud organization, installation tokens, and `GITHUB_TOKEN` on Enterprise Cloud
+account resources. The client reads the actual limit from the `x-ratelimit-*` headers, so no configuration is needed.
 
 ## Used-up quota
 
@@ -52,10 +62,11 @@ A secondary limit applies to every bucket.
 ## Long waits fail fast
 
 If GitHub asks for more than `maxRateLimitWait`, the client throws `GitHubRateLimitException` at once instead of
-blocking your thread. `retryAt()` says when to try again.
+blocking your thread. `retryAt()` says when to try again, `limitName()` names the exhausted resource, `rateLimit()`
+holds the quota the headers describe, and `kind()` tells a primary from a secondary limit.
 
 - A block lasts at most `maxRateLimitBlock` (one hour).
-- Until it ends, later calls with the same credential to the same bucket fail locally, with `isClientSideBlock()` true,
+- Until it ends, later calls with the same credential to the same bucket fail locally, with `isBlockedLocally()` true,
   and never reach GitHub.
 
 ```java
@@ -73,11 +84,14 @@ Blocks, escalations and cached responses belong to one credential and are never 
 identified by a SHA-256 digest of its value. An installation is identified by its app and installation IDs, so a token
 that rotates during a block does not release it. Client credentials are identified by the client ID.
 
+A call that sets its own `Authorization` header is sent with that token only. Its blocks and cached responses are kept
+under that token, and its quota is not reported to `lastRateLimit()` or the listener.
+
 ## Unauthenticated requests
 
-`AuthenticationProviders.none()` sends no `Authorization` header. GitHub allows 60 requests per hour per IP address. This
-client approximates that limit with one `anonymous` bucket per origin, and it cannot see other processes on the same IP
-address. Authenticated and unauthenticated requests never share a block or a cached response.
+`AuthenticationProviders.none()` sends no `Authorization` header. GitHub allows 60 requests per hour per IP address.
+This client approximates that limit with one `anonymous` bucket per origin, and it cannot see other processes on the
+same IP address. Authenticated and unauthenticated requests never share a block or a cached response.
 
 ## Conditional requests
 
@@ -103,28 +117,30 @@ GitHubClientConfiguration.builder()
 ## Polling
 
 If you poll a resource, wait at least the interval the server asks for. `GitHubPollInterval.of(result)` reads
-`x-poll-interval` of a `caller.fetchWithResponse(...)` result as a `Duration`, and is empty when the header is missing, negative
-or not a whole number of seconds.
+`x-poll-interval` of a `caller.fetchWithResponse(...)` result as a `Duration`, and is empty when the header is missing,
+negative or not a whole number of seconds.
 
 ## Concurrency and pacing
 
 By default one request runs at a time, as GitHub's best practices recommend (`maxConcurrentRequests`, from 1 to 100).
 Raising it lets more requests run at once, but increases the risk of secondary limits on github.com and Enterprise
-Cloud; keep the default there. A GitHub Enterprise Server client can raise it to what the instance can take. Mutations (POST, PATCH, PUT and
-DELETE) start at least `mutationInterval` apart, which defaults to 1 second and cannot be shorter, except for a
-GitHub Enterprise Server client (`GitHubFlavor.GHES`): a server has its own limits, so it may use a shorter interval,
-and `Duration.ZERO` switches the pacing off.
+Cloud; keep the default there. A GitHub Enterprise Server client can raise it to what the instance can take. Mutations
+(POST, PATCH, PUT and DELETE) start at least `mutationInterval` apart, which defaults to 1 second and cannot be shorter,
+except for a GitHub Enterprise Server client, which is one whether `GitHubFlavor.GHES` is set or the base URI is
+`https://HOST/api/v3/`: a server has its own limits, so it may use a shorter interval, and `Duration.ZERO` switches the
+pacing off.
 
 ```java
 GitHubClientConfiguration.builder()
-        .transport(HttpTransportConfiguration.builder().maxConcurrentRequests(1).build())
+        .transport(transport -> transport.maxConcurrentRequests(1))
         .mutationInterval(Duration.ofSeconds(2))
         .build();
 ```
 
 ## Monitoring
 
-`client.lastRateLimit("core")` and `client.lastRateLimits()` return the latest quota seen per resource. Use them for
+`client.lastRateLimit("core")` and `client.lastRateLimits()` return the latest quota seen per resource, and
+`client.lastRateLimit()` the latest quota of any resource. Use them for
 monitoring and budgeting, not to pace calls: the client already waits for and blocks on rate limits. `GET /rate_limit`
 does not count against the primary limit, so you can also read the quotas from GitHub with a plain call.
 

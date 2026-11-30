@@ -31,11 +31,10 @@ import static org.mockito.Mockito.when;
 
 import io.github.piotr_janczukowicz.github.client.exception.GitHubApiException;
 import io.github.piotr_janczukowicz.github.client.exception.GitHubForbiddenException;
-import io.github.piotr_janczukowicz.github.client.pagination.GitHubListSpec;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPage;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageNumberRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequest;
-import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKindValidators;
+import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKind;
 import io.github.piotr_janczukowicz.http.HttpBody;
 import io.github.piotr_janczukowicz.http.HttpHeaders;
 import io.github.piotr_janczukowicz.http.HttpMethod;
@@ -46,6 +45,8 @@ import io.github.piotr_janczukowicz.http.transport.HttpTransport;
 import io.github.piotr_janczukowicz.json.JsonCodec;
 import io.github.piotr_janczukowicz.json.JsonType;
 import io.github.piotr_janczukowicz.json.JsonTypes;
+import io.github.piotr_janczukowicz.json.jackson.JacksonJsonCodec;
+import io.github.piotr_janczukowicz.json.jackson.JsonMappers;
 import io.github.piotr_janczukowicz.test.TestClients;
 import io.github.piotr_janczukowicz.test.http.HttpResponses;
 import io.github.piotr_janczukowicz.test.model.TestUser;
@@ -56,6 +57,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -69,6 +72,7 @@ class GitHubCallerTest {
     private static final PathTemplate USERS_OCTOCAT = PathTemplate.of("/users/octocat");
     private static final PathTemplate USERS_MISSING = PathTemplate.of("/users/missing");
     private static final PathTemplate INTERACTION_LIMITS = PathTemplate.of("/interaction-limits");
+    private static final String OPERATION = "things/get-thing";
     private static final PathTemplate COMMITS = PathTemplate.of("/commits");
     private static final PathTemplate MERGES = PathTemplate.of("/merges");
     private static final PathTemplate MOVED = PathTemplate.of("/moved");
@@ -81,7 +85,7 @@ class GitHubCallerTest {
 
     @Test
     void requireFlavor_shouldAllowEveryFlavor_whenNoFlavorConfigured() {
-        final Throwable thrown = catchThrowable(() -> caller.requireFlavor(GitHubFlavor.GHEC));
+        final Throwable thrown = catchThrowable(() -> caller.requireFlavor(OPERATION, GitHubFlavor.GHEC));
 
         assertThat(thrown).isNull();
     }
@@ -90,7 +94,8 @@ class GitHubCallerTest {
     void requireFlavor_shouldAllow_whenConfiguredFlavorIsAvailable() {
         final GitHubCaller flavored = flavoredCaller(GitHubFlavor.GHEC);
 
-        final Throwable thrown = catchThrowable(() -> flavored.requireFlavor(GitHubFlavor.CLOUD, GitHubFlavor.GHEC));
+        final Throwable thrown =
+                catchThrowable(() -> flavored.requireFlavor(OPERATION, GitHubFlavor.CLOUD, GitHubFlavor.GHEC));
 
         assertThat(thrown).isNull();
     }
@@ -99,10 +104,11 @@ class GitHubCallerTest {
     void requireFlavor_shouldThrow_whenConfiguredFlavorIsNotAvailable() {
         final GitHubCaller flavored = flavoredCaller(GitHubFlavor.CLOUD);
 
-        final Throwable thrown = catchThrowable(() -> flavored.requireFlavor(GitHubFlavor.GHEC));
+        final Throwable thrown = catchThrowable(() -> flavored.requireFlavor(OPERATION, GitHubFlavor.GHEC));
 
         assertThat(thrown)
                 .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessageContaining("things/get-thing")
                 .hasMessageContaining("CLOUD")
                 .hasMessageContaining("[GHEC]");
     }
@@ -115,7 +121,8 @@ class GitHubCallerTest {
     void requireFlavor_shouldAllow_whenGhesClientAsksForGhes() {
         final GitHubCaller ghes = ghesCaller(new GhesVersion(3, 22));
 
-        final Throwable thrown = catchThrowable(() -> ghes.requireFlavor(GitHubFlavor.GHEC, GitHubFlavor.GHES));
+        final Throwable thrown =
+                catchThrowable(() -> ghes.requireFlavor(OPERATION, GitHubFlavor.GHEC, GitHubFlavor.GHES));
 
         assertThat(thrown).isNull();
     }
@@ -124,7 +131,7 @@ class GitHubCallerTest {
     void requireFlavor_shouldThrowAndNameGhes_whenGhesClientAsksForGhecOnly() {
         final GitHubCaller ghes = ghesCaller(new GhesVersion(3, 22));
 
-        final Throwable thrown = catchThrowable(() -> ghes.requireFlavor(GitHubFlavor.GHEC));
+        final Throwable thrown = catchThrowable(() -> ghes.requireFlavor(OPERATION, GitHubFlavor.GHEC));
 
         assertThat(thrown)
                 .isInstanceOf(UnsupportedOperationException.class)
@@ -136,14 +143,14 @@ class GitHubCallerTest {
     void requireGhesVersion_shouldAllowEveryRange_whenClientIsNotGhes() {
         final GitHubCaller cloud = flavoredCaller(GitHubFlavor.CLOUD);
 
-        final Throwable thrown = catchThrowable(() -> cloud.requireGhesVersion("3.22", ""));
+        final Throwable thrown = catchThrowable(() -> cloud.requireGhesVersion(OPERATION, "3.22", ""));
 
         assertThat(thrown).isNull();
     }
 
     @Test
     void requireGhesVersion_shouldAllowEveryRange_whenClientHasNoFlavor() {
-        final Throwable thrown = catchThrowable(() -> caller.requireGhesVersion("3.22", ""));
+        final Throwable thrown = catchThrowable(() -> caller.requireGhesVersion(OPERATION, "3.22", ""));
 
         assertThat(thrown).isNull();
     }
@@ -158,7 +165,7 @@ class GitHubCallerTest {
         final String first = since == null ? "" : since;
         final String last = until == null ? "" : until;
 
-        final Throwable thrown = catchThrowable(() -> ghes.requireGhesVersion(first, last));
+        final Throwable thrown = catchThrowable(() -> ghes.requireGhesVersion(OPERATION, first, last));
 
         assertThat(thrown).isNull();
     }
@@ -167,10 +174,11 @@ class GitHubCallerTest {
     void requireGhesVersion_shouldThrowAndNameTheRange_whenVersionIsBeforeSince() {
         final GitHubCaller ghes = ghesCaller(new GhesVersion(3, 21));
 
-        final Throwable thrown = catchThrowable(() -> ghes.requireGhesVersion("3.22", ""));
+        final Throwable thrown = catchThrowable(() -> ghes.requireGhesVersion(OPERATION, "3.22", ""));
 
         assertThat(thrown)
                 .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessageContaining("things/get-thing")
                 .hasMessageContaining("Enterprise Server 3.21")
                 .hasMessageContaining("exists from 3.22");
     }
@@ -179,7 +187,7 @@ class GitHubCallerTest {
     void requireGhesVersion_shouldThrowAndNameTheRange_whenVersionIsAfterUntil() {
         final GitHubCaller ghes = ghesCaller(new GhesVersion(3, 22));
 
-        final Throwable thrown = catchThrowable(() -> ghes.requireGhesVersion("", "3.21"));
+        final Throwable thrown = catchThrowable(() -> ghes.requireGhesVersion(OPERATION, "", "3.21"));
 
         assertThat(thrown)
                 .isInstanceOf(UnsupportedOperationException.class)
@@ -191,7 +199,7 @@ class GitHubCallerTest {
     void requireGhesVersion_shouldNameBothEnds_whenVersionIsOutsideAClosedRange() {
         final GitHubCaller ghes = ghesCaller(new GhesVersion(3, 22));
 
-        final Throwable thrown = catchThrowable(() -> ghes.requireGhesVersion("3.20", "3.21"));
+        final Throwable thrown = catchThrowable(() -> ghes.requireGhesVersion(OPERATION, "3.20", "3.21"));
 
         assertThat(thrown)
                 .isInstanceOf(UnsupportedOperationException.class)
@@ -202,7 +210,7 @@ class GitHubCallerTest {
     void requireGhesVersion_shouldThrowIllegalArgument_whenRangeIsMalformed() {
         final GitHubCaller ghes = ghesCaller(new GhesVersion(3, 22));
 
-        final Throwable thrown = catchThrowable(() -> ghes.requireGhesVersion("latest", ""));
+        final Throwable thrown = catchThrowable(() -> ghes.requireGhesVersion(OPERATION, "latest", ""));
 
         assertThat(thrown).isInstanceOf(IllegalArgumentException.class);
     }
@@ -392,16 +400,63 @@ class GitHubCallerTest {
                         {"total_count":1,"incomplete_results":false,"items":[{"name":"ruby"}]}
                         """));
 
-        caller.search(
+        caller.list(
                 api.get(SEARCH_TOPICS).withQueryValues(Map.of("labels", List.of("a", "b"), "empty", List.of())),
                 GitHubPageNumberRequest.of(1, 1),
-                JsonTypes.of(JsonNode.class),
-                TOPIC_ENVELOPE);
+                GitHubListSpec.search(JsonTypes.of(JsonNode.class), TOPIC_ENVELOPE));
 
         assertThat(singleRequest(transport).uri().toString())
                 .contains("labels=a")
                 .contains("labels=b")
                 .doesNotContain("empty=");
+    }
+
+    @Test
+    void graphql_shouldPostToTheGraphqlEndpoint_whenCalled() {
+        try (GitHubClient client = TestClients.client(transport)) {
+            final HttpCall call = GitHubCaller.of(client).graphql();
+
+            assertSoftly(softly -> {
+                softly.assertThat(call.method()).isEqualTo(HttpMethod.POST);
+                softly.assertThat(call.target())
+                        .isEqualTo(new HttpCall.AbsoluteUri(URI.create("https://api.github.com/graphql")));
+            });
+        }
+    }
+
+    @Test
+    void list_shouldDecodeEveryPageWithTheCodecOfTheCaller_whenItIsNotTheDefault() throws Exception {
+        when(transport.execute(any())).thenReturn(HttpResponses.ok("[1]"));
+        final AtomicInteger decoded = new AtomicInteger();
+        final JsonCodec codec = new JacksonJsonCodec(JsonMappers.snakeCase().build());
+        final JsonCodec counting = new JsonCodec() {
+            @Override
+            public byte[] encode(final Object value) {
+                return codec.encode(value);
+            }
+
+            @Override
+            public <T> T decode(final byte[] json, final Class<T> type) {
+                decoded.incrementAndGet();
+                return codec.decode(json, type);
+            }
+
+            @Override
+            public <T> T decode(final byte[] json, final JsonType<T> type) {
+                decoded.incrementAndGet();
+                return codec.decode(json, type);
+            }
+        };
+
+        try (GitHubClient client = TestClients.client(transport)) {
+            new GitHubCaller(client, counting)
+                    .list(
+                            HttpCall.get("/numbers"),
+                            GitHubPageRequest.byPage(),
+                            GitHubListSpec.pages(JsonTypes.listOf(Integer.class)));
+        }
+
+        assertThat(decoded).hasValue(1);
     }
 
     @Test
@@ -411,7 +466,7 @@ class GitHubCallerTest {
         caller.send(caller.pageParameters(
                 api.get(COMMITS).withQuery(Map.of("sha", "main")),
                 GitHubPageNumberRequest.of(2, 10),
-                GitHubPageRequestKindValidators.PAGE));
+                Set.of(GitHubPageRequestKind.PAGE)));
 
         final String uri = singleRequest(transport).uri().toString();
         assertThat(uri).contains("sha=main").contains("page=2").contains("per_page=10");
@@ -420,9 +475,9 @@ class GitHubCallerTest {
     @Test
     void pageParameters_shouldThrow_whenKindNotAllowed() {
         final Throwable thrown = catchThrowable(() -> caller.pageParameters(
-                api.get(COMMITS), GitHubPageRequest.byCursor(), GitHubPageRequestKindValidators.PAGE));
+                api.get(COMMITS), GitHubPageRequest.byCursor(), Set.of(GitHubPageRequestKind.PAGE)));
 
-        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("cursor");
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("CURSOR");
     }
 
     @Test
@@ -612,7 +667,7 @@ class GitHubCallerTest {
         final Throwable thrown = catchThrowable(() -> caller.list(
                 api.get(USERS), GitHubPageRequest.byCursor(), GitHubListSpec.pages(JsonTypes.listOf(Object.class))));
 
-        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("cursor");
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("CURSOR");
     }
 
     @Test
@@ -635,16 +690,20 @@ class GitHubCallerTest {
 
     @Test
     void search_shouldThrow_whenCallIsNotGet() {
-        final Throwable thrown = catchThrowable(() -> caller.search(
-                api.post(USERS), GitHubPageRequest.byPage(), JsonTypes.of(JsonNode.class), TOPIC_ENVELOPE));
+        final Throwable thrown = catchThrowable(() -> caller.list(
+                api.post(USERS),
+                GitHubPageRequest.byPage(),
+                GitHubListSpec.search(JsonTypes.of(JsonNode.class), TOPIC_ENVELOPE)));
 
         assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("GET");
     }
 
     @Test
     void search_shouldThrow_whenCallHasNoPath() {
-        final Throwable thrown = catchThrowable(() -> caller.search(
-                api.post(UPLOAD_URI), GitHubPageRequest.byPage(), JsonTypes.of(JsonNode.class), TOPIC_ENVELOPE));
+        final Throwable thrown = catchThrowable(() -> caller.list(
+                api.post(UPLOAD_URI),
+                GitHubPageRequest.byPage(),
+                GitHubListSpec.search(JsonTypes.of(JsonNode.class), TOPIC_ENVELOPE)));
 
         assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("path");
     }
@@ -695,13 +754,12 @@ class GitHubCallerTest {
                 {"total_count":1,"incomplete_results":false,"items":[{"name":"ruby"}]}
                 """));
 
-        final GitHubPage<String> result = caller.search(
+        final GitHubPage<String> result = caller.list(
                 api.get(SEARCH_TOPICS)
                         .withQuery(Map.of("q", "ruby"))
                         .withHeader(ACCEPT, "application/vnd.github.text-match+json"),
                 GitHubPageNumberRequest.of(1, 1),
-                JsonTypes.of(JsonNode.class),
-                TOPIC_ENVELOPE);
+                GitHubListSpec.search(JsonTypes.of(JsonNode.class), TOPIC_ENVELOPE));
 
         assertThat(result.items()).isNotEmpty();
         assertThat(singleRequest(transport).headers().get(ACCEPT)).contains("application/vnd.github.text-match+json");
@@ -747,7 +805,7 @@ class GitHubCallerTest {
         caller.send(caller.pageParameters(
                 api.get(COMMITS).withQueryValues(Map.of("empty", List.of(), "sha", List.of("main"))),
                 GitHubPageNumberRequest.of(1, 10),
-                GitHubPageRequestKindValidators.PAGE));
+                Set.of(GitHubPageRequestKind.PAGE)));
 
         assertThat(singleRequest(transport).uri().toString())
                 .contains("sha=main")
@@ -772,8 +830,10 @@ class GitHubCallerTest {
 
     @Test
     void search_shouldThrow_whenEnvelopeNull() {
-        final Throwable thrown = catchThrowable(() ->
-                caller.search(api.get(SEARCH_TOPICS), GitHubPageRequest.byPage(), JsonTypes.of(JsonNode.class), null));
+        final Throwable thrown = catchThrowable(() -> caller.list(
+                api.get(SEARCH_TOPICS),
+                GitHubPageRequest.byPage(),
+                GitHubListSpec.search(JsonTypes.of(JsonNode.class), null)));
 
         assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("envelope");
     }
@@ -836,10 +896,12 @@ class GitHubCallerTest {
 
     @Test
     void search_shouldThrow_whenKindNotAllowed() {
-        final Throwable thrown = catchThrowable(() -> caller.search(
-                api.get(SEARCH_TOPICS), GitHubPageRequest.byCursor(), JsonTypes.of(JsonNode.class), TOPIC_ENVELOPE));
+        final Throwable thrown = catchThrowable(() -> caller.list(
+                api.get(SEARCH_TOPICS),
+                GitHubPageRequest.byCursor(),
+                GitHubListSpec.search(JsonTypes.of(JsonNode.class), TOPIC_ENVELOPE)));
 
-        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("cursor");
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("CURSOR");
     }
 
     @Test

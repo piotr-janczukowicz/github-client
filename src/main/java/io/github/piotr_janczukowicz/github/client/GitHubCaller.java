@@ -1,40 +1,32 @@
 package io.github.piotr_janczukowicz.github.client;
 
-import static io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKindValidators.requireSupported;
 import static io.github.piotr_janczukowicz.util.ValidationUtils.requireNonNull;
 
+import io.github.piotr_janczukowicz.github.client.internal.DefaultGitHubClient;
 import io.github.piotr_janczukowicz.github.client.internal.GitHubApiBase;
-import io.github.piotr_janczukowicz.github.client.pagination.GitHubListSpec;
-import io.github.piotr_janczukowicz.github.client.pagination.GitHubPageQueries;
-import io.github.piotr_janczukowicz.github.client.pagination.GitHubPageTarget;
-import io.github.piotr_janczukowicz.github.client.pagination.GitHubPagers;
-import io.github.piotr_janczukowicz.github.client.pagination.GitHubSearchPageDecoder;
 import io.github.piotr_janczukowicz.github.json.GitHubJsonCodecs;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPage;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKind;
-import io.github.piotr_janczukowicz.github.pagination.GitHubSearchEnvelope;
 import io.github.piotr_janczukowicz.http.HttpHeaderNames;
 import io.github.piotr_janczukowicz.http.HttpMethod;
+import io.github.piotr_janczukowicz.http.MultipartFormData;
 import io.github.piotr_janczukowicz.http.client.AbstractHttpCaller;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
 import io.github.piotr_janczukowicz.http.uri.HttpUris;
 import io.github.piotr_janczukowicz.json.JsonCodec;
-import io.github.piotr_janczukowicz.json.JsonType;
-import io.github.piotr_janczukowicz.pagination.PaginationConfiguration;
 import java.io.IOException;
 import java.net.URI;
 import java.util.Arrays;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
 
 /**
  * Executes {@link HttpCall}s against the GitHub REST API. The generic operations, such as {@code fetch},
- * {@code fetchExcept} and {@code awaitFetch}, are on {@link AbstractHttpCaller}; this class adds what needs GitHub's
- * pagination: binding page parameters to a call and starting a page walk.
+ * {@code fetchExcept} and {@code awaitFetch}, are on {@link AbstractHttpCaller}; this class adds what is specific to
+ * GitHub: binding page parameters to a call and starting a page walk, the GraphQL call, the uploads origin, and the
+ * management console.
  *
  * <p>A caller holds only its client and codec, both fixed at construction, so it is safe to share between threads when
  * the client is. A page walk it starts is not: see {@link io.github.piotr_janczukowicz.github.pagination.GitHubPage}.
@@ -45,7 +37,7 @@ public final class GitHubCaller extends AbstractHttpCaller {
     private final JsonCodec jsonCodec;
 
     /**
-     * Caller over {@code client} with {@code jsonCodec}; unit tests use it to inject a codec.
+     * Caller over {@code client} with {@code jsonCodec}.
      *
      * @param client sends the calls
      * @param jsonCodec encodes request bodies and decodes responses
@@ -65,7 +57,7 @@ public final class GitHubCaller extends AbstractHttpCaller {
      * @throws NullPointerException if {@code client} is {@code null}
      */
     public static GitHubCaller of(final GitHubClient client) {
-        return new GitHubCaller(client, GitHubJsonCodecs.defaults());
+        return new GitHubCaller(requireNonNull(client, "client"), GitHubJsonCodecs.defaults());
     }
 
     /**
@@ -80,10 +72,24 @@ public final class GitHubCaller extends AbstractHttpCaller {
     }
 
     /**
+     * The {@code POST} to the GraphQL endpoint of the client's instance: {@code graphql} below the base URI, or
+     * {@code /api/graphql}, a sibling of {@code /api/v3/}, of a GitHub Enterprise Server host. It has no body yet: give
+     * it a JSON document with {@link #json(HttpCall, Object)} or a document with uploads with
+     * {@link #multipart(HttpCall, MultipartFormData)}, then send it. It goes through the same authentication, retry,
+     * rate-limit and error handling as every other call, and the client's origin guard lets it reach only its own
+     * instance.
+     *
+     * @return the call, to which a body is added before it is sent
+     */
+    public HttpCall graphql() {
+        return HttpCall.of(HttpMethod.POST, GitHubApiBase.of(client.baseUri()).graphqlUri());
+    }
+
+    /**
      * A call to the GitHub Enterprise Server management console. Build it with, and send it through, the caller that
-     * {@link #management()} returns: a caller of the API client sends it to the API origin guard, which refuses the
-     * console. The path is below {@code /manage/v1/} and outside the API base path; the call is authenticated with
-     * {@code credentials} instead of the credentials of the client.
+     * {@link #management()} returns, which is the only caller that accepts it: the call carries the console
+     * credentials, which must not go to the API host. The path is below {@code /manage/v1/} and outside the API base
+     * path; the call is authenticated with {@code credentials} instead of the credentials of the client.
      *
      * @param method HTTP method
      * @param path absolute path, starting with {@code /manage/v1/}
@@ -91,16 +97,22 @@ public final class GitHubCaller extends AbstractHttpCaller {
      * @return call to the console
      * @throws NullPointerException if an argument is {@code null}
      * @throws IllegalArgumentException if {@code path} is not below {@code /manage/v1/}
+     * @throws UnsupportedOperationException if this caller is not the one that {@link #management()} returns
      */
     public HttpCall managementCall(
             final HttpMethod method, final String path, final GitHubManagementCredentials credentials) {
         requireNonNull(method, "method");
         requireNonNull(path, "path");
         requireNonNull(credentials, "credentials");
+        if (!GitHubApiBase.MANAGE_PATH.equals(client.baseUri().getPath())) {
+            throw new UnsupportedOperationException("managementCall needs the caller of the management console, which"
+                    + " management() returns and only a GitHub Enterprise Server client has; the base URI of this"
+                    + " caller is " + HttpUris.describeSafe(client.baseUri()));
+        }
         if (!path.startsWith(GitHubApiBase.MANAGE_PATH) || path.length() == GitHubApiBase.MANAGE_PATH.length()) {
             throw new IllegalArgumentException("path must be below " + GitHubApiBase.MANAGE_PATH + ", but is: " + path);
         }
-        if (isAmbiguousPath(path)) {
+        if (HttpUris.isAmbiguousPath(path)) {
             throw new IllegalArgumentException("path must be below " + GitHubApiBase.MANAGE_PATH
                     + " without dot or empty segments, query, fragment, backslash or encoded separator, but is: "
                     + path);
@@ -128,26 +140,29 @@ public final class GitHubCaller extends AbstractHttpCaller {
         final URI uploads = client.uploadsUri()
                 .orElseThrow(() -> new UnsupportedOperationException("the API base has no known uploads origin"));
         final URI target = HttpUris.resolveApiPath(uploads, call.requirePath(), Map.of());
-        return new HttpCall(call.method(), new HttpCall.AbsoluteUri(target), call.query(), call.headers(), call.body());
+        return new HttpCall(
+                call.method(),
+                new HttpCall.AbsoluteUri(target),
+                call.query(),
+                call.headers(),
+                call.body(),
+                call.readOnly());
     }
 
     /**
-     * {@code call} with the pagination query parameters of {@code request}, after checking {@code kinds}.
+     * {@code call} with the page parameters of {@code request}, for an endpoint that answers one page inside an object.
      *
      * @param call call to extend
-     * @param request pagination token
-     * @param kinds allowed active kinds
+     * @param request the page to ask for
+     * @param kinds the kinds of request the endpoint accepts besides one without parameters
      * @return new call
      * @throws NullPointerException if an argument is {@code null}
-     * @throws IllegalArgumentException if {@code request} is not an allowed kind
+     * @throws IllegalArgumentException if the endpoint does not accept this kind of request, the request names a page
+     *     size above 100, or the query already holds a parameter that the request sets
      */
     public HttpCall pageParameters(
             final HttpCall call, final GitHubPageRequest request, final Set<GitHubPageRequestKind> kinds) {
-        requireNonNull(call, "call");
-        requireSupported(request, kinds);
-        final PaginationConfiguration pagination = client.pagination();
-        return call.withQueryValues(GitHubPageQueries.queryValues(
-                request, call.query(), GitHubPageQueries.effectivePerPage(request, pagination), true));
+        return GitHubListQueries.pageParameters(call, request, kinds, client.pagination());
     }
 
     /**
@@ -161,86 +176,39 @@ public final class GitHubCaller extends AbstractHttpCaller {
      * @throws IOException if the transport fails
      * @throws NullPointerException if an argument is {@code null}
      * @throws IllegalArgumentException if {@code call} has no API path (checked first), is not a GET or has a body;
-     *     otherwise if {@code request} kind is not allowed (enforced by the pager)
+     *     otherwise if {@code request} kind is not allowed
      */
     public <T> GitHubPage<T> list(final HttpCall call, final GitHubPageRequest request, final GitHubListSpec<T> spec)
             throws IOException {
-        requireNonNull(request, GitHubResourceApi.PARAM_REQUEST);
+        requireNonNull(request, "request");
         requireNonNull(spec, "spec");
-        return GitHubPagers.start(client, client.pagination(), targetOf(call), request, spec);
-    }
-
-    /**
-     * First page of a numbered {@code page}/{@code per_page} search endpoint. Each response body is decoded as
-     * {@code type} with the codec of this caller, then mapped to the page envelope.
-     *
-     * @param call call to the search endpoint
-     * @param request pagination token
-     * @param type response body type, including type arguments
-     * @param envelope maps the decoded body to the page envelope
-     * @param <R> response body type
-     * @param <T> item type
-     * @return first HTTP page
-     * @throws IOException if the transport fails
-     * @throws NullPointerException if an argument is {@code null}
-     * @throws IllegalArgumentException if {@code call} has no API path (checked first), is not a GET or has a body;
-     *     otherwise if {@code request} kind is not allowed (enforced by the pager)
-     */
-    public <R, T> GitHubPage<T> search(
-            final HttpCall call,
-            final GitHubPageRequest request,
-            final JsonType<R> type,
-            final Function<R, GitHubSearchEnvelope<T>> envelope)
-            throws IOException {
-        requireNonNull(request, GitHubResourceApi.PARAM_REQUEST);
-        requireNonNull(type, "type");
-        requireNonNull(envelope, "envelope");
-        final GitHubSearchPageDecoder<T> decoder = response -> envelope.apply(decode(response, type));
-        return GitHubPagers.startSearch(client, client.pagination(), targetOf(call), request, decoder);
-    }
-
-    /**
-     * Whether {@code path} could be read differently by a client, a proxy and the server: it contains a query, a
-     * fragment, a backslash, an empty segment, a dot segment (also percent-encoded) or an encoded path separator.
-     *
-     * @param path absolute path to check
-     * @return {@code true} if the path is ambiguous and must be refused
-     * @throws NullPointerException if {@code path} is {@code null}
-     */
-    public static boolean isAmbiguousPath(final String path) {
-        final String lower = path.toLowerCase(Locale.ROOT);
-        return lower.contains("?")
-                || lower.contains("#")
-                || lower.contains("\\")
-                || lower.contains("//")
-                || lower.contains("%2f")
-                || lower.contains("%5c")
-                || Arrays.stream(lower.split("/"))
-                        .map(segment -> segment.replace("%2e", "."))
-                        .anyMatch(segment -> ".".equals(segment) || "..".equals(segment));
+        return spec.firstPage(client, jsonCodec, client.pagination(), call, request);
     }
 
     /**
      * Fails fast when the flavor configured for this client (see {@link GitHubClientConfiguration#flavor()}) is not one
      * of {@code available}. A client without a configured flavor allows every operation.
      *
+     * @param operation id of the operation, named in the message
      * @param available flavors whose REST description carries the operation
      * @throws UnsupportedOperationException if a flavor is configured and is not in {@code available}
      */
-    void requireFlavor(final GitHubFlavor... available) {
-        final Optional<GitHubFlavor> configured = client.flavor();
+    void requireFlavor(final String operation, final GitHubFlavor... available) {
+        final Optional<GitHubFlavor> configured = DefaultGitHubClient.enforcedFlavor(client);
         if (configured.isPresent() && !Arrays.asList(available).contains(configured.get())) {
-            throw new UnsupportedOperationException("This operation is not available in the " + configured.get()
-                    + " flavor of the GitHub REST API; it exists in: " + Arrays.toString(available));
+            throw new UnsupportedOperationException("The operation " + operation + " is not available in the "
+                    + configured.get() + " flavor of the GitHub REST API; it exists in: "
+                    + Arrays.toString(available));
         }
     }
 
     /**
      * Fails fast when the GitHub Enterprise Server release configured for this client (see
      * {@link GitHubClientConfiguration#ghesVersion()}) is outside {@code since} to {@code until}. A client that is not
-     * a {@link GitHubFlavor#GHES} client allows every operation here; {@link #requireFlavor(GitHubFlavor...)} decides
-     * whether its flavor carries the operation.
+     * a {@link GitHubFlavor#GHES} client allows every operation here; {@link #requireFlavor(String, GitHubFlavor...)}
+     * decides whether its flavor carries the operation.
      *
+     * @param operation id of the operation, named in the message
      * @param since first release that carries the operation, written {@code MAJOR.MINOR}, or empty for the oldest
      *     supported release
      * @param until last release that carries the operation, written {@code MAJOR.MINOR}, or empty for the newest
@@ -248,7 +216,7 @@ public final class GitHubCaller extends AbstractHttpCaller {
      * @throws UnsupportedOperationException if a release is configured and is not in the range
      * @throws IllegalArgumentException if {@code since} or {@code until} is neither empty nor {@code MAJOR.MINOR}
      */
-    void requireGhesVersion(final String since, final String until) {
+    void requireGhesVersion(final String operation, final String since, final String until) {
         final Optional<GhesVersion> configured = client.ghesVersion();
         if (configured.isEmpty()) {
             return;
@@ -257,8 +225,9 @@ public final class GitHubCaller extends AbstractHttpCaller {
         final boolean isBefore = !since.isEmpty() && version.compareTo(GhesVersion.parse(since)) < 0;
         final boolean isAfter = !until.isEmpty() && version.compareTo(GhesVersion.parse(until)) > 0;
         if (isBefore || isAfter) {
-            throw new UnsupportedOperationException("This operation is not available in GitHub Enterprise Server "
-                    + version + "; it exists " + rangeOf(since, until));
+            throw new UnsupportedOperationException("The operation " + operation
+                    + " is not available in GitHub Enterprise Server " + version + "; it exists "
+                    + rangeOf(since, until));
         }
     }
 
@@ -267,18 +236,5 @@ public final class GitHubCaller extends AbstractHttpCaller {
             return "up to " + until;
         }
         return until.isEmpty() ? "from " + since : "from " + since + " up to " + until;
-    }
-
-    // The pager sends a plain GET of the path, query and headers, so a call that asks for anything else is refused
-    // instead of being sent as a different request.
-    private static GitHubPageTarget targetOf(final HttpCall call) {
-        final String path = call.requirePath();
-        if (call.method() != HttpMethod.GET) {
-            throw new IllegalArgumentException("a list or search call must be a GET, not " + call.method());
-        }
-        if (!call.body().isAbsent()) {
-            throw new IllegalArgumentException("a list or search call must not have a body");
-        }
-        return new GitHubPageTarget(path, call.query(), call.headers());
     }
 }

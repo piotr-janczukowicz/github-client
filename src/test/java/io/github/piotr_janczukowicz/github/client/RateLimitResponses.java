@@ -13,31 +13,32 @@ import io.github.piotr_janczukowicz.http.HttpStatus;
 import io.github.piotr_janczukowicz.util.DateTimeUtils;
 import java.time.Instant;
 
-final class RateLimitResponses {
+public final class RateLimitResponses {
 
-    static final String SECONDARY_BODY = "{\"message\":\"You have exceeded a secondary rate limit. Please wait a few"
-            + " minutes before you try again.\",\"documentation_url\":\"https://docs.github.com/rest/overview/"
-            + "rate-limits-for-the-rest-api#about-secondary-rate-limits\"}";
+    public static final String SECONDARY_BODY =
+            "{\"message\":\"You have exceeded a secondary rate limit. Please wait a few"
+                    + " minutes before you try again.\",\"documentation_url\":\"https://docs.github.com/rest/overview/"
+                    + "rate-limits-for-the-rest-api#about-secondary-rate-limits\"}";
 
-    static final String PERMISSION_BODY = "{\"message\":\"Resource not accessible by integration\","
+    public static final String PERMISSION_BODY = "{\"message\":\"Resource not accessible by integration\","
             + "\"documentation_url\":\"https://docs.github.com/rest\"}";
 
-    static final String PRIMARY_BODY = "{\"message\":\"API rate limit exceeded for user ID 1.\","
+    public static final String PRIMARY_BODY = "{\"message\":\"API rate limit exceeded for user ID 1.\","
             + "\"documentation_url\":\"https://docs.github.com/rest/overview/rate-limits-for-the-rest-api\"}";
 
     private RateLimitResponses() {
         throw new UnsupportedOperationException("Utility class");
     }
 
-    static HttpResponse ok() {
+    public static HttpResponse ok() {
         return response(HttpStatus.OK.code(), null);
     }
 
-    static HttpResponse status(final HttpStatus status) {
+    public static HttpResponse status(final HttpStatus status) {
         return response(status.code(), null);
     }
 
-    static HttpResponse primary(
+    public static HttpResponse primary(
             final HttpStatus status, final Instant date, final Instant reset, final String resource) {
         return response(
                 status.code(),
@@ -56,7 +57,8 @@ final class RateLimitResponses {
                 resource);
     }
 
-    static HttpResponse primaryWithoutResource(final HttpStatus status, final Instant date, final Instant reset) {
+    public static HttpResponse primaryWithoutResource(
+            final HttpStatus status, final Instant date, final Instant reset) {
         return response(
                 status.code(),
                 PRIMARY_BODY,
@@ -72,7 +74,7 @@ final class RateLimitResponses {
                 epoch(reset));
     }
 
-    static HttpResponse spent(final HttpStatus status, final Instant date, final Instant reset) {
+    public static HttpResponse spent(final HttpStatus status, final Instant date, final Instant reset) {
         return response(
                 status.code(),
                 null,
@@ -90,11 +92,11 @@ final class RateLimitResponses {
                 "core");
     }
 
-    static HttpResponse secondary(final HttpStatus status) {
+    public static HttpResponse secondary(final HttpStatus status) {
         return response(status.code(), SECONDARY_BODY);
     }
 
-    static String epoch(final Instant instant) {
+    public static String epoch(final Instant instant) {
         return Long.toString(instant.getEpochSecond());
     }
 }

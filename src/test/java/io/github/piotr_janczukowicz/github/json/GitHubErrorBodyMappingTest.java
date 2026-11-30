@@ -4,7 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
-import io.github.piotr_janczukowicz.github.GitHubErrorBody;
+import io.github.piotr_janczukowicz.github.client.exception.GitHubValidationError;
+import io.github.piotr_janczukowicz.github.client.internal.GitHubErrorBody;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -19,7 +20,7 @@ class GitHubErrorBodyMappingTest extends GitHubMappingTest {
             softly.assertThat(body.message()).isEqualTo("Validation Failed");
             softly.assertThat(body.documentationUrl()).isEqualTo("https://docs.github.com/rest");
             softly.assertThat(body.errors())
-                    .containsExactly(new GitHubErrorBody.Item("Issue", "title", "missing_field", "needed"));
+                    .containsExactly(new GitHubValidationError("Issue", "title", "missing_field", "needed"));
         });
     }
 
@@ -29,8 +30,8 @@ class GitHubErrorBodyMappingTest extends GitHubMappingTest {
 
         assertThat(body.errors())
                 .containsExactly(
-                        new GitHubErrorBody.Item(null, null, null, "plain"),
-                        new GitHubErrorBody.Item(null, "title", null, null));
+                        new GitHubValidationError(null, null, null, "plain"),
+                        new GitHubValidationError(null, "title", null, null));
     }
 
     @Test

@@ -4,17 +4,15 @@ import static io.github.piotr_janczukowicz.util.ValidationUtils.requireAtLeast;
 import static io.github.piotr_janczukowicz.util.ValidationUtils.requireBetween;
 
 import io.github.piotr_janczukowicz.pagination.PaginationConfiguration;
-import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalInt;
 import org.jspecify.annotations.Nullable;
 
 /**
  * SCIM-style 1-based index pagination token.
  *
- * <p>The page size is sent as the {@code count} query parameter, not as {@code per_page}, so {@link #explicitPerPage()}
- * is always empty. The following page is not announced by a {@code Link} header: it is derived from the decoded body by
- * {@link #next(int, Integer)}, so a walk that starts with this token never reads {@code rel="next"}.
+ * <p>The page size is sent as the {@code count} query parameter, never as {@code per_page}. The following page is not
+ * announced by a {@code Link} header: it is derived from the decoded body by {@link #next(int, Integer)}, so a walk
+ * that starts with this token never reads {@code rel="next"}.
  *
  * @param startIndex 1-based index of the first result on this page
  * @param count page size from 1 to 100, or {@code null} to let the server choose. The upper bound is a limit of this
@@ -23,14 +21,10 @@ import org.jspecify.annotations.Nullable;
 public record GitHubStartIndexRequest(
         int startIndex, @Nullable Integer count) implements GitHubPageRequest {
 
-    public static final String START_INDEX_PARAM = "startIndex";
-
-    public static final String COUNT_PARAM = "count";
-
     public GitHubStartIndexRequest {
-        requireAtLeast(startIndex, 1, START_INDEX_PARAM);
+        requireAtLeast(startIndex, 1, "startIndex");
         if (count != null) {
-            requireBetween(count, 1, PaginationConfiguration.MAX_PER_PAGE, COUNT_PARAM);
+            requireBetween(count, 1, PaginationConfiguration.MAX_PER_PAGE, "count");
         }
     }
 
@@ -85,28 +79,5 @@ public record GitHubStartIndexRequest(
             return Optional.empty();
         }
         return Optional.of(new GitHubStartIndexRequest((int) following, count));
-    }
-
-    /**
-     * Always empty: the page size of this token is the {@code count} parameter.
-     *
-     * @return empty
-     */
-    @Override
-    public OptionalInt explicitPerPage() {
-        return OptionalInt.empty();
-    }
-
-    /**
-     * Writes {@code startIndex} and, when present, {@code count}.
-     *
-     * @param query mutable query map
-     */
-    @Override
-    public void addQuery(final Map<String, String> query) {
-        query.put(START_INDEX_PARAM, String.valueOf(startIndex));
-        if (count != null) {
-            query.put(COUNT_PARAM, String.valueOf(count));
-        }
     }
 }

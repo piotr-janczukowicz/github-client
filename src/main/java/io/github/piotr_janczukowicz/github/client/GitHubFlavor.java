@@ -2,9 +2,12 @@ package io.github.piotr_janczukowicz.github.client;
 
 import java.time.Duration;
 
+/** The GitHub flavors whose REST descriptions differ: GitHub.com, GitHub Enterprise Cloud and Enterprise Server. */
 public enum GitHubFlavor {
+    /** The GitHub.com description, {@code api.github.com}. */
     CLOUD(Duration.ofSeconds(1)),
 
+    /** The GitHub Enterprise Cloud description, which is also the one of a data-residency host. */
     GHEC(Duration.ofSeconds(1)),
 
     /**

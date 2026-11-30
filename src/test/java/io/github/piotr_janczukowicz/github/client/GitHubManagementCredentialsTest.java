@@ -36,7 +36,7 @@ class GitHubManagementCredentialsTest {
     }
 
     @Test
-    void toString_shouldHidePassword() {
+    void toString_shouldHidePassword_whenCredentialsArePrinted() {
         final GitHubManagementCredentials credentials = new GitHubManagementCredentials("secret");
 
         assertThat(credentials.toString()).contains("password=<redacted>").doesNotContain("secret");

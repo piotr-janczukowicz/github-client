@@ -23,7 +23,7 @@ class GitHubAppJwtsTest {
     private static final Instant NOW = Instant.parse("2026-01-01T00:00:00Z");
 
     @Test
-    void create_shouldProduceRs256TokenThatVerifiesWithThePublicKey() throws Exception {
+    void create_shouldProduceAnRs256Token_whenVerifiedWithThePublicKey() throws Exception {
         final String jwt = GitHubAppJwts.create("Iv1.abc123", AppKeys.pair().getPrivate(), NOW);
 
         final String[] parts = jwt.split("\\.");
@@ -39,7 +39,7 @@ class GitHubAppJwtsTest {
     }
 
     @Test
-    void create_shouldBackdateIssuedAtAndExpireWithinGitHubsLimit() {
+    void create_shouldBackdateIssuedAtAndExpireWithinGitHubsLimit_whenCreated() {
         final String jwt = GitHubAppJwts.create("12345", AppKeys.pair().getPrivate(), NOW);
 
         final String payload = decode(jwt.split("\\.")[1]);
@@ -73,7 +73,7 @@ class GitHubAppJwtsTest {
     }
 
     @Test
-    void constructor_shouldRejectInstantiation() throws Exception {
+    void constructor_shouldThrow_whenCalledReflectively() throws Exception {
         final Constructor<GitHubAppJwts> constructor = GitHubAppJwts.class.getDeclaredConstructor();
         constructor.setAccessible(true);
 

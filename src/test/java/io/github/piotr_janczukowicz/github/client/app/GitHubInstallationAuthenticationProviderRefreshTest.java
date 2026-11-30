@@ -9,6 +9,7 @@ import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import io.github.piotr_janczukowicz.github.client.GitHubClient;
 import io.github.piotr_janczukowicz.github.client.TestGitHubClients;
 import io.github.piotr_janczukowicz.github.client.exception.GitHubApiException;
+import io.github.piotr_janczukowicz.github.client.exception.GitHubInstallationTokenUnavailableException;
 import io.github.piotr_janczukowicz.github.client.exception.GitHubUnauthorizedException;
 import io.github.piotr_janczukowicz.http.HttpBody;
 import io.github.piotr_janczukowicz.http.HttpHeaders;
@@ -315,7 +316,7 @@ class GitHubInstallationAuthenticationProviderRefreshTest {
     }
 
     @Test
-    void token_shouldAcceptFreshShortLivedTokenAndShrinkTheMargin() {
+    void token_shouldAcceptTheToken_whenItIsFreshAndShortLived() {
         final MutableClock clock = new MutableClock(NOW);
         final ScriptedTransport transport = ScriptedTransport.responding(
                 request -> issued("ghs_" + clock.instant(), clock.instant().plus(Duration.ofMinutes(2))));

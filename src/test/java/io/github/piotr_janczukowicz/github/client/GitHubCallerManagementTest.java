@@ -26,12 +26,14 @@ class GitHubCallerManagementTest {
 
     private static final GitHubManagementCredentials CREDENTIALS = new GitHubManagementCredentials("secret");
 
+    private GitHubCaller apiCaller;
     private GitHubCaller caller;
 
     @BeforeEach
     void setUpCaller() {
         final HttpTransport transport = HttpTransportMocks.mock();
-        caller = GitHubCaller.of(TestClients.client(TestHosts.GHES, transport));
+        apiCaller = GitHubCaller.of(TestClients.client(TestHosts.GHES, transport));
+        caller = apiCaller.management();
     }
 
     @Test
@@ -154,9 +156,9 @@ class GitHubCallerManagementTest {
 
     @Test
     void management_shouldReturnTheCallerOfTheConsole_whenClientIsGhes() {
-        final GitHubCaller console = caller.management();
+        final GitHubCaller console = apiCaller.management();
 
-        assertThat(console).isNotNull().isNotSameAs(caller);
+        assertThat(console).isNotNull().isNotSameAs(apiCaller);
     }
 
     @Test
@@ -165,5 +167,26 @@ class GitHubCallerManagementTest {
                 catchThrowable(() -> caller.managementCall(HttpMethod.GET, "/manage/v1/", CREDENTIALS));
 
         assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("below /manage/v1/");
+    }
+
+    @Test
+    void managementCall_shouldThrow_whenTheCallerIsTheGhesApiCaller() {
+        final Throwable thrown =
+                catchThrowable(() -> apiCaller.managementCall(HttpMethod.GET, "/manage/v1/version", CREDENTIALS));
+
+        assertThat(thrown)
+                .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessageContaining("management()")
+                .hasMessageNotContaining("secret");
+    }
+
+    @Test
+    void managementCall_shouldThrow_whenTheCallerIsACloudCaller() {
+        final GitHubCaller cloud = GitHubCaller.of(TestClients.client(HttpTransportMocks.mock()));
+
+        final Throwable thrown =
+                catchThrowable(() -> cloud.managementCall(HttpMethod.GET, "/manage/v1/version", CREDENTIALS));
+
+        assertThat(thrown).isInstanceOf(UnsupportedOperationException.class);
     }
 }

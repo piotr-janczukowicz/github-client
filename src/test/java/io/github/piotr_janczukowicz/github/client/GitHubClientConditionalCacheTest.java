@@ -35,9 +35,9 @@ import io.github.piotr_janczukowicz.http.transport.ConditionalCacheConfiguration
 import io.github.piotr_janczukowicz.http.transport.HttpTransport;
 import io.github.piotr_janczukowicz.json.JsonType;
 import io.github.piotr_janczukowicz.json.JsonTypes;
-import io.github.piotr_janczukowicz.test.SwitchableAuthenticationProvider;
 import io.github.piotr_janczukowicz.test.TestClients;
 import io.github.piotr_janczukowicz.test.http.HttpTransportMocks;
+import io.github.piotr_janczukowicz.test.http.SwitchableAuthenticationProvider;
 import io.github.piotr_janczukowicz.testsupport.UnitTest;
 import io.github.piotr_janczukowicz.uri.PathTemplate;
 import io.github.piotr_janczukowicz.util.DateTimeUtils;
@@ -77,7 +77,7 @@ class GitHubClientConditionalCacheTest {
         }
 
         GitHubPage<TestKey> listPublicKeys() throws IOException {
-            return pageList(USER_KEYS, Map.of(), GitHubPageRequest.byPage(), KEYS_TYPE);
+            return list(USER_KEYS, Map.of(), GitHubPageRequest.byPage(), KEYS_TYPE);
         }
     }
 

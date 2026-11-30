@@ -24,19 +24,20 @@ This page is part of the [user guide](README.md). The [README](../../README.md) 
 | `HttpOriginViolationException` | a request target leaves the API origin, such as an absolute URL on another host; it is an `IllegalArgumentException` | unchecked |
 | `IllegalArgumentException`, `NullPointerException` | an argument is blank, null or outside its limits | unchecked |
 
-A library built on the client may add its own exceptions. For example, a call that the configured flavor lacks fails with
-`UnsupportedOperationException` in [github-rest-client](https://github.com/piotr-janczukowicz/github-rest-client/blob/main/docs/guide/flavors.md),
-and a failed GraphQL query is a `GitHubGraphQLException` in
+A library built on the client may add its own exceptions. For example, a call that the configured flavor lacks fails
+with `UnsupportedOperationException` in
+[github-rest-client](https://github.com/piotr-janczukowicz/github-rest-client/blob/main/docs/guide/flavors.md), and a
+failed GraphQL query is a `GitHubGraphQLException` in
 [github-graphql-client](https://github.com/piotr-janczukowicz/github-graphql-client).
 
 Every `GitHubApiException` carries `statusCode()`, `documentationUrl()`, `requestId()` (quote it to GitHub support),
-`rawBody()`, `headers()`, `method()` and `uri()`.
+`body()`, `headers()`, `method()` and `uri()`.
 
 ## What the client handles for you
 
-- **Rate limits** are waited out when the wait is at most `maxRateLimitWait`, with the attempts and the coordination across
-  calls described in [Rate limiting](rate-limiting.md). You see `GitHubRateLimitException` only for a longer wait or after the
-  attempts are used up.
+- **Rate limits** are waited out when the wait is at most `maxRateLimitWait`, with the attempts and the coordination
+  across calls described in [Rate limiting](rate-limiting.md). You see `GitHubRateLimitException` only for a longer wait
+  or after the attempts are used up.
 - **Transient failures** are retried: `502`, `503` and `504`, and I/O failures. By default only for `GET`, `HEAD` and
   `OPTIONS`; a failed connection attempt is retried for every method. A `POST`, `PATCH`, `PUT` or `DELETE` that fails
   after the request was sent is not repeated, because the change may have been applied.
@@ -45,18 +46,18 @@ Every `GitHubApiException` carries `statusCode()`, `documentationUrl()`, `reques
 
 ## What you should handle
 
-- **Not found.** `GitHubNotFoundException` does not prove the resource is missing: GitHub answers 404 for a private resource
-  too. For a lookup of one resource by a key, use `caller.find(...)`, which turns a 404 into an empty result;
+- **Not found.** `GitHubNotFoundException` does not prove the resource is missing: GitHub answers 404 for a private
+  resource too. For a lookup of one resource by a key, use `caller.find(...)`, which turns a 404 into an empty result;
   other 404s still throw.
 - **Retry yourself only what is safe.** After an `IOException` on a mutation, read the state before repeating the call.
-  After `GitHubRateLimitException`, wait until `retryAt()`. After `GitHubValidationException`, fix the payload; repeating
-  it fails the same way.
+  After `GitHubRateLimitException`, wait until `retryAt()`. After `GitHubValidationException`, fix the payload;
+  repeating it fails the same way.
 - **Stop on credentials.** On `GitHubUnauthorizedException`, re-authenticate; do not loop with the same token. On a
   `GitHubForbiddenException` with `ssoUrl()`, the user must authorize the token for the organization.
 - **Do not catch programming errors.** `IllegalArgumentException` and `NullPointerException` mean the call is wrong, not
   that GitHub failed.
-- **Logging.** Exception messages contain no query string and no token, and `Authorization` is printed as `***`. The cause
-  of a `JsonDecodeException` may quote a value from the response body, so do not log it where the body is secret.
+- **Logging.** Exception messages contain no query string and no token, and `Authorization` is printed as `***`. The
+  cause of a `JsonDecodeException` may quote a value from the response body, so do not log it where the body is secret.
 
 ```java
 try {

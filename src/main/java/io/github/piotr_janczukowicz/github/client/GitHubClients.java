@@ -11,6 +11,7 @@ import io.github.piotr_janczukowicz.http.transport.HttpTransport;
 import io.github.piotr_janczukowicz.http.transport.HttpTransportConfiguration;
 import io.github.piotr_janczukowicz.http.transport.HttpTransports;
 import io.github.piotr_janczukowicz.http.transport.RetryingHttpTransport;
+import io.github.piotr_janczukowicz.util.IoUtils;
 
 /**
  * Factory for the default {@link GitHubClient}. Every client it creates owns its transport, which is closed with the
@@ -27,8 +28,9 @@ import io.github.piotr_janczukowicz.http.transport.RetryingHttpTransport;
  *       while a limit lasts, including after a successful response that used up the quota;
  *   <li>mutation pacing: at least {@link GitHubClientConfiguration#mutationInterval()} (one second by default) between
  *       the starts of POST, PATCH, PUT and DELETE requests, so that a burst of writes does not trip GitHub's
- *       content-creation limits; GET requests are never delayed; a GHES client may set the interval to zero, which
- *       leaves this layer out;
+ *       content-creation limits; GET requests and read-only requests such as GraphQL queries are never delayed; a GHES
+ *       client, set with the GHES flavor or a {@code /api/v3/} base URI, may set the interval to zero, which leaves
+ *       this layer out;
  *   <li>concurrency limit: at most {@link HttpTransportConfiguration#maxConcurrentRequests()} requests in flight,
  *       GitHub's limit on concurrent requests; the default is 1, which sends strictly one request at a time, as
  *       GitHub's best practices recommend, and a higher value raises the risk of secondary rate limits;
@@ -52,8 +54,8 @@ import io.github.piotr_janczukowicz.http.transport.RetryingHttpTransport;
  * client only approximates. Separate root clients share none of it. A client is thread-safe and meant to be shared, so
  * create one per credential and {@link GitHubClient#close() close} it when done: an unclosed client holds its pooled
  * sockets until the connection keep-alive expires (5 minutes by default). See the <a
- * href="https://github.com/piotr-janczukowicz/github-rest-client/blob/main/docs/guide/rate-limiting.md">Rate
- * limiting</a> section of the README for what the client does for you and what you can tune.
+ * href="https://github.com/piotr-janczukowicz/github-client/blob/main/docs/guide/rate-limiting.md">Rate limiting
+ * guide</a> for what the client does for you and what you can tune.
  */
 public final class GitHubClients {
 
@@ -85,8 +87,9 @@ public final class GitHubClients {
      * @param configuration base URI, transport, concurrency, retry, mutation interval and listeners of the client
      * @return client that owns its transport; close it when done
      * @throws NullPointerException if an argument is {@code null}
-     * @throws IllegalArgumentException if {@code userAgent} is blank or has characters other than visible ASCII, or the
-     *     default headers of the configuration set {@code User-Agent} or {@code X-GitHub-Api-Version}
+     * @throws IllegalArgumentException if {@code userAgent} is blank or has characters other than visible ASCII
+     * @throws IllegalStateException if the base URI or the uploads URI is plain {@code http} on a non-loopback host and
+     *     the configuration does not allow insecure http
      */
     public static GitHubClient create(
             final AuthenticationProvider auth, final String userAgent, final GitHubClientConfiguration configuration) {
@@ -94,13 +97,7 @@ public final class GitHubClients {
         HttpUserAgents.requireValid(userAgent);
         requireNonNull(configuration, CONFIGURATION_PARAMETER);
         final HttpTransport okHttp = HttpTransports.create(configuration.transport());
-        return ClientStacks.assemble(
-                        okHttp,
-                        auth,
-                        userAgent,
-                        configuration,
-                        configuration.mutationInterval(),
-                        RetryingHttpTransport::new)
+        return ClientStacks.assemble(okHttp, auth, userAgent, configuration, RetryingHttpTransport::new)
                 .build();
     }
 
@@ -119,24 +116,34 @@ public final class GitHubClients {
      * @param configuration base URI, transport, retry and listeners of the client
      * @return client that owns its transport; close it when done
      * @throws NullPointerException if an argument is {@code null}
-     * @throws IllegalArgumentException if {@code userAgent} is blank or has characters other than visible ASCII, or the
-     *     default headers of the configuration set {@code User-Agent} or {@code X-GitHub-Api-Version}
+     * @throws IllegalArgumentException if {@code userAgent} is blank or has characters other than visible ASCII
+     * @throws IllegalStateException if the base URI or the uploads URI is plain {@code http} on a non-loopback host and
+     *     the configuration does not allow insecure http
      */
     public static GitHubClient createTokenClient(
             final AuthenticationProvider auth, final String userAgent, final GitHubClientConfiguration configuration) {
         requireNonNull(auth, "auth");
         HttpUserAgents.requireValid(userAgent);
         requireNonNull(configuration, CONFIGURATION_PARAMETER);
-        final HttpTransport base = HttpTransports.create(configuration.transport());
+        return createTokenClient(HttpTransports.create(configuration.transport()), auth, userAgent, configuration);
+    }
+
+    static GitHubClient createTokenClient(
+            final HttpTransport base,
+            final AuthenticationProvider auth,
+            final String userAgent,
+            final GitHubClientConfiguration configuration) {
+        final DefaultGitHubClient.Builder builder;
         try {
-            return DefaultGitHubClient.builder(ClientStacks.retrying(base, configuration.retry()), configuration, auth)
-                    .userAgent(userAgent)
-                    .build();
-        } catch (final RuntimeException rejected) {
-            // The builder refused an argument, so no client owns the stack yet, and it is released here.
-            ClientStacks.logRefused(rejected);
-            base.close();
-            throw rejected;
+            builder = DefaultGitHubClient.builder(
+                            ClientStacks.retrying(base, configuration.retry(), configuration.baseUri()),
+                            configuration,
+                            auth)
+                    .userAgent(userAgent);
+        } catch (final RuntimeException refused) {
+            IoUtils.closeSuppressing(base, refused);
+            throw refused;
         }
+        return builder.build();
     }
 }

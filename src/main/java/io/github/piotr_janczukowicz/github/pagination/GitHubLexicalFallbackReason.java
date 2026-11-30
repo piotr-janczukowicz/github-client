@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
 import io.github.piotr_janczukowicz.util.EnumUtils;
 
+/** Why GitHub answered a semantic issue search with a lexical one. */
 public enum GitHubLexicalFallbackReason {
     NO_TEXT_TERMS("no_text_terms"),
     QUOTED_TEXT("quoted_text"),
@@ -31,6 +32,13 @@ public enum GitHubLexicalFallbackReason {
         return value;
     }
 
+    /**
+     * The reason for a wire value.
+     *
+     * @param value the wire value
+     * @return the reason, or {@link #UNRECOGNIZED} if the value is not known
+     * @throws NullPointerException if {@code value} is {@code null}
+     */
     @JsonCreator
     public static GitHubLexicalFallbackReason of(final String value) {
         requireNonNull(value, "value");

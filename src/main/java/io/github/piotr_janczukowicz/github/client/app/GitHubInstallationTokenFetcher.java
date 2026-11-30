@@ -53,7 +53,7 @@ final class GitHubInstallationTokenFetcher {
                 result.value().orElseThrow(() -> new IllegalStateException("GitHub returned no installation token"));
         final String token = body.token();
         final Instant serverExpiresAt = body.expiresAt();
-        if (isBlank(token) || serverExpiresAt == null) {
+        if (token == null || isBlank(token) || serverExpiresAt == null) {
             throw new IllegalStateException("GitHub returned an installation token response without token or expiry");
         }
         return cachedToken(

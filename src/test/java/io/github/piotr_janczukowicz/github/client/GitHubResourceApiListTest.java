@@ -9,12 +9,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import io.github.piotr_janczukowicz.github.client.pagination.GitHubListSpec;
-import io.github.piotr_janczukowicz.github.client.pagination.GitHubPageBody;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPage;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageNumberRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequest;
-import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKindValidators;
+import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKind;
 import io.github.piotr_janczukowicz.http.HttpBody;
 import io.github.piotr_janczukowicz.http.HttpRequest;
 import io.github.piotr_janczukowicz.http.HttpResponse;
@@ -25,15 +23,16 @@ import io.github.piotr_janczukowicz.json.JsonTypes;
 import io.github.piotr_janczukowicz.test.TestClients;
 import io.github.piotr_janczukowicz.test.http.HttpResponses;
 import io.github.piotr_janczukowicz.test.http.HttpTransportMocks;
-import io.github.piotr_janczukowicz.test.model.TestAttestation;
-import io.github.piotr_janczukowicz.test.model.TestAttestations;
 import io.github.piotr_janczukowicz.testsupport.UnitTest;
+import io.github.piotr_janczukowicz.testsupport.model.TestItem;
+import io.github.piotr_janczukowicz.testsupport.model.TestItems;
 import io.github.piotr_janczukowicz.uri.PathTemplate;
 import io.github.piotr_janczukowicz.util.FileUtils;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -41,7 +40,7 @@ import org.mockito.ArgumentCaptor;
 @UnitTest
 class GitHubResourceApiListTest {
 
-    private static final JsonType<List<TestAttestation>> ATTESTATIONS_TYPE = JsonTypes.listOf(TestAttestation.class);
+    private static final JsonType<List<TestItem>> ITEMS_TYPE = JsonTypes.listOf(TestItem.class);
 
     private HttpTransport transport;
 
@@ -52,16 +51,15 @@ class GitHubResourceApiListTest {
 
     @Test
     void wrapperList_shouldExposeTotalCount_whenExtractorProvided() throws Exception {
-        when(transport.execute(any())).thenReturn(ok(json("attestations.json")));
+        when(transport.execute(any())).thenReturn(ok(json("items.json")));
 
-        final GitHubPage<TestAttestation> page;
+        final GitHubPage<TestItem> page;
         try (final GitHubClient client = TestClients.client(transport)) {
-            page = new PaginationApi(TestClients.caller(client))
-                    .listWithCount("/attestations", GitHubPageRequest.byCursor());
+            page = new PaginationApi(TestClients.caller(client)).listWithCount("/items", GitHubPageRequest.byCursor());
         }
 
         assertThat(page.totalCount()).isEqualTo(9);
-        assertThat(page.items()).extracting(TestAttestation::repositoryId).containsExactly(1L, 2L);
+        assertThat(page.items()).extracting(TestItem::id).containsExactly(1L, 2L);
     }
 
     @Test
@@ -76,12 +74,11 @@ class GitHubResourceApiListTest {
 
     @Test
     void wrapperList_shouldReturnEmptyItems_whenArrayNull() throws Exception {
-        when(transport.execute(any())).thenReturn(ok("{\"attestations\":null}"));
+        when(transport.execute(any())).thenReturn(ok("{\"items\":null}"));
 
-        final GitHubPage<TestAttestation> page;
+        final GitHubPage<TestItem> page;
         try (final GitHubClient client = TestClients.client(transport)) {
-            page = new PaginationApi(TestClients.caller(client))
-                    .listWithCount("/attestations", GitHubPageRequest.byCursor());
+            page = new PaginationApi(TestClients.caller(client)).listWithCount("/items", GitHubPageRequest.byCursor());
         }
 
         assertThat(page.items()).isEmpty();
@@ -92,26 +89,25 @@ class GitHubResourceApiListTest {
     void wrapperList_shouldWalkToPageTwo_whenPageKindAndNextLink() throws Exception {
         when(transport.execute(any()))
                 .thenReturn(linkedResponse(
-                        "<https://api.github.com/attestations?page=2&per_page=1>; rel=\"next\"",
-                        "{\"attestations\":[{\"repository_id\":1}]}"))
-                .thenReturn(ok("{\"attestations\":[{\"repository_id\":2}]}"));
+                        "<https://api.github.com/items?page=2&per_page=1>; rel=\"next\"", "{\"items\":[{\"id\":1}]}"))
+                .thenReturn(ok("{\"items\":[{\"id\":2}]}"));
 
-        final GitHubPage<TestAttestation> second;
+        final GitHubPage<TestItem> second;
         try (final GitHubClient client = TestClients.client(transport)) {
             second = new PaginationApi(TestClients.caller(client))
-                    .listPaged("/attestations", GitHubPageNumberRequest.of(1, 1))
+                    .listPaged("/items", GitHubPageNumberRequest.of(1, 1))
                     .next()
                     .orElseThrow();
         }
 
-        assertThat(second.items()).extracting(TestAttestation::repositoryId).containsExactly(2L);
+        assertThat(second.items()).extracting(TestItem::id).containsExactly(2L);
     }
 
     @Test
     void wrapperList_shouldOmitTotalCount_whenExtractorNull() throws Exception {
-        when(transport.execute(any())).thenReturn(ok(json("attestations.json")));
+        when(transport.execute(any())).thenReturn(ok(json("items.json")));
 
-        final GitHubPage<TestAttestation> page;
+        final GitHubPage<TestItem> page;
         try (final GitHubClient client = TestClients.client(transport)) {
             page = new PaginationApi(TestClients.caller(client)).listWithoutCount();
         }
@@ -121,17 +117,14 @@ class GitHubResourceApiListTest {
     }
 
     @Test
-    void pageList_shouldRejectExplicitPerPage_whenAboveMaxPerPage() {
+    void list_shouldRejectExplicitPerPage_whenAboveMaxPerPage() {
         final Throwable thrown;
         try (final GitHubClient client = TestClients.client(transport)) {
             thrown = catchThrowable(() -> new PaginationApi(TestClients.caller(client))
                     .listPages(
                             GitHubPageNumberRequest.of(1, 31),
-                            GitHubListSpec.<TestAttestation>builder()
-                                    .allowedKinds(GitHubPageRequestKindValidators.PAGE)
-                                    .decoder(json -> response -> GitHubPageBody.of(List.of()))
-                                    .maxPerPage(30)
-                                    .build()));
+                            GitHubListSpec.pages(JsonTypes.listOf(TestItem.class))
+                                    .withMaxPerPage(30)));
         }
 
         assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessage("perPage must be at most 30");
@@ -147,7 +140,7 @@ class GitHubResourceApiListTest {
             new PaginationApi(TestClients.caller(client))
                     .listCursors(
                             GitHubPageRequest.byCursor(),
-                            GitHubListSpec.array(GitHubPageRequestKindValidators.CURSOR, ATTESTATIONS_TYPE)
+                            GitHubListSpec.array(Set.of(GitHubPageRequestKind.CURSOR), ITEMS_TYPE)
                                     .withoutPerPage()
                                     .withoutPerPage()
                                     .withoutPerPage())
@@ -177,60 +170,49 @@ class GitHubResourceApiListTest {
             super(caller);
         }
 
-        private GitHubPage<TestAttestation> listWithCount(final String path, final GitHubPageRequest request)
+        private GitHubPage<TestItem> listWithCount(final String path, final GitHubPageRequest request)
                 throws IOException {
             return list(
                     PathTemplate.of(path),
                     Map.of(),
                     request,
                     GitHubListSpec.wrapped(
-                            GitHubPageRequestKindValidators.CURSOR,
-                            TestAttestations.class,
-                            TestAttestations::attestations,
-                            unused -> 9));
+                            Set.of(GitHubPageRequestKind.CURSOR), TestItems.class, TestItems::items, unused -> 9));
         }
 
-        private GitHubPage<TestAttestation> listWithNullItems() throws IOException {
+        private GitHubPage<TestItem> listWithNullItems() throws IOException {
             return list(
-                    PathTemplate.of("/attestations"),
+                    PathTemplate.of("/items"),
+                    Map.of(),
+                    GitHubPageRequest.byCursor(),
+                    GitHubListSpec.wrapped(Set.of(GitHubPageRequestKind.CURSOR), TestItems.class, null, unused -> 1));
+        }
+
+        private GitHubPage<TestItem> listWithoutCount() throws IOException {
+            return list(
+                    PathTemplate.of("/items"),
                     Map.of(),
                     GitHubPageRequest.byCursor(),
                     GitHubListSpec.wrapped(
-                            GitHubPageRequestKindValidators.CURSOR, TestAttestations.class, null, unused -> 1));
+                            Set.of(GitHubPageRequestKind.CURSOR), TestItems.class, TestItems::items, null));
         }
 
-        private GitHubPage<TestAttestation> listWithoutCount() throws IOException {
-            return list(
-                    PathTemplate.of("/attestations"),
-                    Map.of(),
-                    GitHubPageRequest.byCursor(),
-                    GitHubListSpec.wrapped(
-                            GitHubPageRequestKindValidators.CURSOR,
-                            TestAttestations.class,
-                            TestAttestations::attestations,
-                            null));
-        }
-
-        private GitHubPage<TestAttestation> listPaged(final String path, final GitHubPageRequest request)
-                throws IOException {
+        private GitHubPage<TestItem> listPaged(final String path, final GitHubPageRequest request) throws IOException {
             return list(
                     PathTemplate.of(path),
                     Map.of(),
                     request,
                     GitHubListSpec.wrapped(
-                            GitHubPageRequestKindValidators.PAGE,
-                            TestAttestations.class,
-                            TestAttestations::attestations,
-                            unused -> 2));
+                            Set.of(GitHubPageRequestKind.PAGE), TestItems.class, TestItems::items, unused -> 2));
         }
 
-        private GitHubPage<TestAttestation> listPages(
-                final GitHubPageRequest request, final GitHubListSpec<TestAttestation> spec) throws IOException {
+        private GitHubPage<TestItem> listPages(final GitHubPageRequest request, final GitHubListSpec<TestItem> spec)
+                throws IOException {
             return list(PathTemplate.of("/items"), Map.of(), request, spec);
         }
 
-        private GitHubPage<TestAttestation> listCursors(
-                final GitHubPageRequest request, final GitHubListSpec<TestAttestation> spec) throws IOException {
+        private GitHubPage<TestItem> listCursors(final GitHubPageRequest request, final GitHubListSpec<TestItem> spec)
+                throws IOException {
             return list(PathTemplate.of("/items"), Map.of(), request, spec);
         }
     }

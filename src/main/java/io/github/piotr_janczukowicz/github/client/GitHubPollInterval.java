@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.util.Optional;
 import java.util.OptionalLong;
 
+/** Reads the {@code X-Poll-Interval} header, with which GitHub says how often a resource may be polled. */
 public final class GitHubPollInterval {
 
     private GitHubPollInterval() {

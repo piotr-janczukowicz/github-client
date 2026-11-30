@@ -128,7 +128,7 @@ public final class GitHubInstallationAuthenticationProviders {
 
     /**
      * Auth that makes its token requests through {@code tokenClient}, which must authenticate as the app and which the
-     * auth closes. The public factories make that client; tests pass one over a scripted transport.
+     * auth closes.
      */
     static GitHubInstallationAuthenticationProvider create(
             final GitHubClient tokenClient,

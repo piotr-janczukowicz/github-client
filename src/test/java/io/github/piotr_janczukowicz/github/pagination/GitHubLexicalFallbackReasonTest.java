@@ -1,32 +1,34 @@
 package io.github.piotr_janczukowicz.github.pagination;
 
-import io.github.piotr_janczukowicz.test.BaseWireEnumTest;
+import static org.assertj.core.api.Assertions.assertThat;
+
 import io.github.piotr_janczukowicz.testsupport.UnitTest;
-import java.util.function.Function;
+import io.github.piotr_janczukowicz.testsupport.enums.AbstractOpenStringEnumTest;
 import java.util.stream.Stream;
-import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 @UnitTest
-class GitHubLexicalFallbackReasonTest extends BaseWireEnumTest<GitHubLexicalFallbackReason> {
+class GitHubLexicalFallbackReasonTest extends AbstractOpenStringEnumTest<GitHubLexicalFallbackReason> {
 
-    @Override
-    protected Function<@Nullable String, GitHubLexicalFallbackReason> of() {
-        return GitHubLexicalFallbackReason::of;
+    GitHubLexicalFallbackReasonTest() {
+        super(
+                GitHubLexicalFallbackReason.class,
+                GitHubLexicalFallbackReason::of,
+                GitHubLexicalFallbackReason::value,
+                "brand_new_value",
+                GitHubLexicalFallbackReason.UNRECOGNIZED);
     }
 
-    @Override
-    protected Function<GitHubLexicalFallbackReason, String> value() {
-        return GitHubLexicalFallbackReason::value;
+    @ParameterizedTest
+    @MethodSource("knownValues")
+    void of_shouldReturnTheConstant_whenTheWireValueIsKnown(
+            final String wire, final GitHubLexicalFallbackReason constant) {
+        assertThat(GitHubLexicalFallbackReason.of(wire)).isEqualTo(constant);
     }
 
-    @Override
-    protected GitHubLexicalFallbackReason unrecognized() {
-        return GitHubLexicalFallbackReason.UNRECOGNIZED;
-    }
-
-    @Override
-    protected Stream<Arguments> knownValues() {
+    private static Stream<Arguments> knownValues() {
         return Stream.of(
                 Arguments.of("no_text_terms", GitHubLexicalFallbackReason.NO_TEXT_TERMS),
                 Arguments.of("quoted_text", GitHubLexicalFallbackReason.QUOTED_TEXT),
