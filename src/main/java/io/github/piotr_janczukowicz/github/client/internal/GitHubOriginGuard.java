@@ -38,7 +38,7 @@ public final class GitHubOriginGuard extends HttpOriginGuard {
         if (method == HttpMethod.POST
                 && parsed != null
                 && (isUploadsOrigin(parsed)
-                        || !hasDotSegments(uri) && (isGhesApiUploadsPath(parsed) || isConfiguredUploads(parsed)))) {
+                        || (!hasDotSegments(uri) && (isGhesApiUploadsPath(parsed) || isConfiguredUploads(parsed))))) {
             return parsed;
         }
         return super.requireTarget(method, uri, parsed);
