@@ -46,11 +46,6 @@
       <scope>compile</scope>
     </dependency>
     <dependency>
-      <groupId>io.soabase.record-builder</groupId>
-      <artifactId>record-builder-core</artifactId>
-      <scope>provided</scope>
-    </dependency>
-    <dependency>
       <groupId>io.github.piotr-janczukowicz</groupId>
       <artifactId>common-core</artifactId>
       <version>${common-core.version}</version>

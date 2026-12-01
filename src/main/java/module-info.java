@@ -7,7 +7,6 @@ module io.github.piotr_janczukowicz.githubclient {
     requires org.slf4j;
     requires org.jspecify;
     requires transitive common.core;
-    requires static io.soabase.recordbuilder.core;
     requires static java.compiler;
 
     exports io.github.piotr_janczukowicz.github;
