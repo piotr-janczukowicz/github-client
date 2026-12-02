@@ -5,7 +5,7 @@ import java.util.EnumSet;
 import java.util.Set;
 
 /** The sets of page request kinds that GitHub's list endpoints accept besides {@link GitHubPageRequestKind#NONE}. */
-public final class GitHubPageRequestKindValidators {
+public final class GitHubPageRequestKinds {
 
     public static final Set<GitHubPageRequestKind> PAGE = unmodifiable(GitHubPageRequestKind.PAGE);
     public static final Set<GitHubPageRequestKind> SINCE = unmodifiable(GitHubPageRequestKind.SINCE);
@@ -16,7 +16,7 @@ public final class GitHubPageRequestKindValidators {
     public static final Set<GitHubPageRequestKind> PAGE_OR_CURSOR =
             unmodifiable(GitHubPageRequestKind.PAGE, GitHubPageRequestKind.CURSOR);
 
-    private GitHubPageRequestKindValidators() {
+    private GitHubPageRequestKinds() {
         throw new UnsupportedOperationException("Utility class");
     }
 

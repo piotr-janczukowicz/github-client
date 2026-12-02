@@ -19,7 +19,7 @@ import io.github.piotr_janczukowicz.github.pagination.GitHubPage;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageNumberRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKind;
-import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKindValidators;
+import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKinds;
 import io.github.piotr_janczukowicz.github.pagination.GitHubSinceRequest;
 import io.github.piotr_janczukowicz.http.HttpHeaders;
 import io.github.piotr_janczukowicz.json.JsonType;
@@ -232,7 +232,7 @@ class GitHubPagerWalkIntegrationTest {
                             new GitHubPageTarget(ITEMS_PATH, Map.of(), HttpHeaders.of("X-Overlay", "walk-1")),
                             GitHubPageNumberRequest.of(1, 1),
                             GitHubListSpec.<TestUser>of(
-                                    GitHubPageRequestKindValidators.PAGE,
+                                    GitHubPageRequestKinds.PAGE,
                                     (response, unused) -> GitHubPageBody.of(CODEC.decode(
                                             response.body().mapBytes(bytes -> bytes, () -> new byte[0]), USERS_TYPE)),
                                     100))
@@ -284,11 +284,11 @@ class GitHubPagerWalkIntegrationTest {
 
     private static Set<GitHubPageRequestKind> kindsFor(final GitHubPageRequest request) {
         return switch (GitHubPageRequestKind.of(request)) {
-            case NONE, PAGE -> GitHubPageRequestKindValidators.PAGE;
-            case SINCE -> GitHubPageRequestKindValidators.SINCE;
-            case CURSOR -> GitHubPageRequestKindValidators.CURSOR;
-            case DELIVERY_CURSOR -> GitHubPageRequestKindValidators.DELIVERY_CURSOR;
-            case START_INDEX -> GitHubPageRequestKindValidators.START_INDEX;
+            case NONE, PAGE -> GitHubPageRequestKinds.PAGE;
+            case SINCE -> GitHubPageRequestKinds.SINCE;
+            case CURSOR -> GitHubPageRequestKinds.CURSOR;
+            case DELIVERY_CURSOR -> GitHubPageRequestKinds.DELIVERY_CURSOR;
+            case START_INDEX -> GitHubPageRequestKinds.START_INDEX;
         };
     }
 }

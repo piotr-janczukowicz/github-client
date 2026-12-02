@@ -9,11 +9,11 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 @UnitTest
-class GitHubPageRequestKindValidatorsTest {
+class GitHubPageRequestKindsTest {
 
     @Test
     void pageOrCursor_shouldHoldBothKinds_andNotChange() {
-        final Set<GitHubPageRequestKind> kinds = GitHubPageRequestKindValidators.PAGE_OR_CURSOR;
+        final Set<GitHubPageRequestKind> kinds = GitHubPageRequestKinds.PAGE_OR_CURSOR;
 
         final Throwable thrown = catchThrowable(() -> kinds.add(GitHubPageRequestKind.SINCE));
 
@@ -23,8 +23,7 @@ class GitHubPageRequestKindValidatorsTest {
 
     @Test
     void constructor_shouldRejectInstantiation_whenCalledViaReflection() throws Exception {
-        final Constructor<GitHubPageRequestKindValidators> constructor =
-                GitHubPageRequestKindValidators.class.getDeclaredConstructor();
+        final Constructor<GitHubPageRequestKinds> constructor = GitHubPageRequestKinds.class.getDeclaredConstructor();
         constructor.setAccessible(true);
 
         final Throwable thrown = catchThrowable(constructor::newInstance);

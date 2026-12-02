@@ -6,7 +6,7 @@ import io.github.piotr_janczukowicz.github.pagination.GitHubPage;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageNumberRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKind;
-import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKindValidators;
+import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKinds;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageWalk;
 import io.github.piotr_janczukowicz.github.pagination.GitHubSearchEnvelope;
 import io.github.piotr_janczukowicz.github.pagination.GitHubStartIndexRequest;
@@ -154,7 +154,7 @@ public final class GitHubPagers {
         requireNonNull(target, "target");
         requireNonNull(request, "request");
         requireNonNull(decoder, "decoder");
-        GitHubListSpec.requireSupported(request, GitHubPageRequestKindValidators.PAGE);
+        GitHubListSpec.requireSupported(request, GitHubPageRequestKinds.PAGE);
         final Paging paging = new Paging(true, PaginationConfiguration.MAX_PER_PAGE);
         final Shape<T> shape =
                 new Shape<>(response -> new SearchPage<>(requireNonNull(decoder.decode(response), "envelope")), true);
@@ -189,7 +189,7 @@ public final class GitHubPagers {
     }
 
     private static boolean isStartIndexOnly(final GitHubListSpec<?> spec) {
-        return spec.allowedKinds().equals(GitHubPageRequestKindValidators.START_INDEX);
+        return spec.allowedKinds().equals(GitHubPageRequestKinds.START_INDEX);
     }
 
     private record Paging(boolean isPerPageSent, int maxPerPage) {}
