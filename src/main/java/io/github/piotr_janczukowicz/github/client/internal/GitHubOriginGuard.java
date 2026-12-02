@@ -68,10 +68,9 @@ final class GitHubOriginGuard extends HttpOriginGuard {
     }
 
     /**
-     * Allows {@code url} as a POST target: an uploads origin, the {@code /api/uploads/} or {@code /api/graphql} path of
-     * a GitHub Enterprise Server host, or an API target. {@code url} is already normalised, so a {@code .} or
-     * {@code ..} segment, literal or percent-encoded, has been resolved and cannot lead out of the checked prefix; the
-     * raw-URI overload checks dot segments itself.
+     * Allows {@code url} as a POST target: an uploads origin, a GHES {@code /api/uploads/} path, or an API target.
+     * {@code url} is already normalised, so a {@code .} or {@code ..} segment, literal or percent-encoded, has been
+     * resolved and cannot lead out of the checked prefix; the raw-URI overload checks dot segments itself.
      *
      * @param url absolute URL
      * @return {@code url}
