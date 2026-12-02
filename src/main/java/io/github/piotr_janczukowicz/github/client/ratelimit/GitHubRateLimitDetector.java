@@ -134,8 +134,8 @@ public enum GitHubRateLimitDetector implements RateLimitDetector {
             return Optional.empty();
         }
         final Instant serverNow = response.serverDate().orElseGet(clock::instant);
-        return response.header(GitHubHeaders.RATE_LIMIT_RESET)
-                .map(GitHubRateLimitClassifiers::epochSecond)
+        return response.headers()
+                .getEpochSecond(GitHubHeaders.RATE_LIMIT_RESET)
                 .filter(resetAt -> resetAt.isAfter(serverNow))
                 .map(resetAt -> new RateLimitSignal(null, resetAt, primaryBucket(response, request)));
     }

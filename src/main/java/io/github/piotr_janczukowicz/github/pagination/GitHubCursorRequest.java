@@ -14,19 +14,16 @@ import org.jspecify.annotations.Nullable;
  *
  * @param before cursor for earlier items, or {@code null}; read it as {@link #beforeCursor()}
  * @param after cursor for later items, or {@code null}; read it as {@link #afterCursor()}
- * @param perPage explicit per-page size, or {@code null} to take it from the client configuration; read it as
- *     {@link #explicitPerPage()}
+ * @param pageSize the page size, or {@code null} to use the configured one; GitHub accepts at most 100
  */
 public record GitHubCursorRequest(
         @Nullable String before,
         @Nullable String after,
-        @Nullable Integer perPage) implements GitHubPageRequest {
+        @Nullable Integer pageSize) implements GitHubPageRequest {
 
     public static final String BEFORE_PARAM = "before";
 
     public static final String AFTER_PARAM = "after";
-
-    private static final String PER_PAGE_PARAM = "perPage";
 
     public GitHubCursorRequest {
         requireAtMostOne(before, after, "before and after");
@@ -36,9 +33,7 @@ public record GitHubCursorRequest(
         if (after != null) {
             requireNotBlank(after, AFTER_PARAM);
         }
-        if (perPage != null) {
-            requireAtLeast(perPage, 1, PER_PAGE_PARAM);
-        }
+        requireAtLeast(pageSize, 1, "pageSize");
     }
 
     /**
@@ -130,8 +125,8 @@ public record GitHubCursorRequest(
     }
 
     @Override
-    public OptionalInt explicitPerPage() {
-        return perPage == null ? OptionalInt.empty() : OptionalInt.of(perPage);
+    public OptionalInt perPage() {
+        return pageSize == null ? OptionalInt.empty() : OptionalInt.of(pageSize);
     }
 
     /**

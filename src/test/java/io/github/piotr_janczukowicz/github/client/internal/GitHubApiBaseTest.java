@@ -80,4 +80,16 @@ class GitHubApiBaseTest {
             final URI base, final String encodedPath, final boolean expected) {
         assertThat(new GitHubApiBase(base).isGhesUploadsPath(encodedPath)).isEqualTo(expected);
     }
+
+    @ParameterizedTest
+    @CsvSource({
+        "https://api.github.com/, https://api.github.com/graphql",
+        "https://api.octocorp.ghe.com/, https://api.octocorp.ghe.com/graphql",
+        "https://ghe.example/api/v3/, https://ghe.example/api/graphql",
+        "https://ghe.example:8443/api/v3/, https://ghe.example:8443/api/graphql",
+        "http://localhost:8080/, http://localhost:8080/graphql"
+    })
+    void graphqlUri_shouldBeTheGraphqlEndpoint_whenTheBaseIsAnyInstance(final URI base, final URI graphql) {
+        assertThat(new GitHubApiBase(base).graphqlUri()).isEqualTo(graphql);
+    }
 }

@@ -40,22 +40,6 @@ public sealed class GitHubApiException extends HttpException
     private final @Nullable String requestId;
 
     /**
-     * Creates an exception for {@code statusCode} with GitHub's {@code message}.
-     *
-     * @param statusCode HTTP status from the response
-     * @param message GitHub {@code message} field, or a fallback status line
-     * @param documentationUrl GitHub {@code documentation_url}, or {@code null}
-     * @param rawBody response body as text, or {@code null}
-     */
-    public GitHubApiException(
-            final int statusCode,
-            final String message,
-            final @Nullable String documentationUrl,
-            final @Nullable String rawBody) {
-        this(statusCode, message, documentationUrl, rawBody, HttpHeaders.empty(), null, null);
-    }
-
-    /**
      * Creates an exception with request and response metadata.
      *
      * @param statusCode HTTP status from the response

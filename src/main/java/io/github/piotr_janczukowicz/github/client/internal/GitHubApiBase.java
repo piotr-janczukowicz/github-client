@@ -2,15 +2,17 @@ package io.github.piotr_janczukowicz.github.client.internal;
 
 import static io.github.piotr_janczukowicz.util.ValidationUtils.requireNonNull;
 
+import io.github.piotr_janczukowicz.http.uri.HttpUris;
 import java.net.URI;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The shape of the API base URI of a client: github.com, GitHub Enterprise Cloud with data residency
  * ({@code api.SUBDOMAIN.ghe.com}) or a GitHub Enterprise Server API ({@code https://HOST/api/v3/}). The one place that
- * knows where the uploads and the management console of such a host are.
+ * knows where the GraphQL endpoint, the uploads and the management console of such a host are.
  *
  * @param uri base URI of a client
  */
@@ -23,6 +25,8 @@ public record GitHubApiBase(URI uri) {
     public static final String GHES_UPLOADS_PATH = "/api/uploads/";
     public static final String MANAGE_PATH = "/manage/v1/";
 
+    private static final String GHES_GRAPHQL_PATH = "/api/graphql";
+    private static final String GRAPHQL_PATH = "/graphql";
     private static final String GITHUB_API_HOST = "api.github.com";
     private static final String GITHUB_UPLOADS_HOST = "uploads.github.com";
     private static final String DATA_RESIDENCY_API_PREFIX = "api.";
@@ -41,6 +45,16 @@ public record GitHubApiBase(URI uri) {
      */
     public boolean isGhes() {
         return GHES_API_PATH.equals(uri.getPath());
+    }
+
+    /**
+     * The URI of the GraphQL endpoint: {@code graphql} below the base, or {@code /api/graphql} on the port of the API
+     * for a GitHub Enterprise Server host.
+     *
+     * @return the URI, with no trailing slash
+     */
+    public URI graphqlUri() {
+        return isGhes() ? uri.resolve(GHES_GRAPHQL_PATH) : HttpUris.resolveApiPath(uri, GRAPHQL_PATH, Map.of());
     }
 
     /**
@@ -88,6 +102,17 @@ public record GitHubApiBase(URI uri) {
      */
     Optional<URI> consoleUri() {
         return isGhes() ? Optional.of(uri.resolve(MANAGE_PATH)) : Optional.empty();
+    }
+
+    /**
+     * Whether {@code encodedPath} is the GraphQL endpoint of a GitHub Enterprise Server host, which is outside the
+     * base.
+     *
+     * @param encodedPath encoded path of a URL
+     * @return {@code true} for a GitHub Enterprise Server base and the path {@code /api/graphql}
+     */
+    boolean isGhesGraphqlPath(final String encodedPath) {
+        return isGhes() && GHES_GRAPHQL_PATH.equals(encodedPath);
     }
 
     /**

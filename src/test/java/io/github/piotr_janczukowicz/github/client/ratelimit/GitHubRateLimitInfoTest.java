@@ -580,7 +580,7 @@ class GitHubRateLimitInfoTest {
     }
 
     @Test
-    void retryAt_shouldNotOverflow_whenResetIsNearTheLastInstant() {
+    void from_shouldHaveNoReset_whenItIsAfterTheYear9999() {
         final Instant now = Instant.parse("2026-01-01T00:00:00Z");
         final HttpResponse limited = response(
                 403,
@@ -595,7 +595,7 @@ class GitHubRateLimitInfoTest {
         final GitHubRateLimitInfo info = GitHubRateLimitInfo.from(limited, Clock.fixed(now, ZoneOffset.UTC))
                 .orElseThrow();
 
-        assertThat(info.retryAt()).isEqualTo(Instant.MAX);
+        assertThat(info.resetAt()).isNull();
     }
 
     @Test

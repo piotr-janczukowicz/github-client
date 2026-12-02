@@ -131,7 +131,6 @@ public final class DefaultGitHubClient extends HttpClient implements GitHubClien
      * @param auth source of the credentials, read on every request
      * @return builder
      * @throws NullPointerException if an argument is {@code null}
-     * @throws IllegalArgumentException if the default headers set {@code X-GitHub-Api-Version} or {@code User-Agent}
      */
     public static Builder builder(
             final HttpTransport transport,
@@ -154,15 +153,6 @@ public final class DefaultGitHubClient extends HttpClient implements GitHubClien
             this.transport = requireNonNull(transport, "transport");
             this.configuration = requireNonNull(configuration, "configuration");
             this.auth = requireNonNull(auth, "auth");
-            if (configuration.defaultHeaders().get(GitHubHeaders.API_VERSION).isPresent()) {
-                throw new IllegalArgumentException("defaultHeaders must not set " + GitHubHeaders.API_VERSION
-                        + ": the client always sends " + API_VERSION
-                        + ", the version its models and endpoints were written for");
-            }
-            if (configuration.defaultHeaders().get(USER_AGENT).isPresent()) {
-                throw new IllegalArgumentException(
-                        "defaultHeaders must not set " + USER_AGENT + ": use Builder.userAgent(String)");
-            }
         }
 
         /**

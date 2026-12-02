@@ -15,12 +15,12 @@ import org.jspecify.annotations.Nullable;
  * @param taskCounts the task counts of an agent task list body, or {@code null} for any other list
  * @param <T> item type
  */
-public record GitHubPageBody<T>(
+record GitHubPageBody<T>(
         List<T> items,
         @Nullable Integer totalCount,
         @Nullable GitHubTaskCounts taskCounts) {
 
-    public GitHubPageBody {
+    GitHubPageBody {
         items = ListUtils.copyOf(items, "items");
     }
 
@@ -32,7 +32,7 @@ public record GitHubPageBody<T>(
      * @return body
      * @throws NullPointerException if {@code items} is {@code null}
      */
-    public static <T> GitHubPageBody<T> of(final List<T> items) {
+    static <T> GitHubPageBody<T> of(final List<T> items) {
         return new GitHubPageBody<>(items, null, null);
     }
 
@@ -45,7 +45,7 @@ public record GitHubPageBody<T>(
      * @return body
      * @throws NullPointerException if {@code items} is {@code null}
      */
-    public static <T> GitHubPageBody<T> of(final List<T> items, final int totalCount) {
+    static <T> GitHubPageBody<T> of(final List<T> items, final int totalCount) {
         return new GitHubPageBody<>(items, totalCount, null);
     }
 
@@ -58,7 +58,7 @@ public record GitHubPageBody<T>(
      * @return body
      * @throws NullPointerException if an argument is {@code null}
      */
-    public static <T> GitHubPageBody<T> of(final List<T> items, final GitHubTaskCounts taskCounts) {
+    static <T> GitHubPageBody<T> of(final List<T> items, final GitHubTaskCounts taskCounts) {
         return new GitHubPageBody<>(items, null, requireNonNull(taskCounts, "taskCounts"));
     }
 }

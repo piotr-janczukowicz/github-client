@@ -19,6 +19,7 @@ import io.github.piotr_janczukowicz.http.client.HttpCall;
 import io.github.piotr_janczukowicz.http.client.HttpClientExecutor;
 import io.github.piotr_janczukowicz.http.client.HttpOriginViolationException;
 import io.github.piotr_janczukowicz.http.uri.HttpUris;
+import io.github.piotr_janczukowicz.json.JsonCodec;
 import io.github.piotr_janczukowicz.pagination.LinkHeader;
 import io.github.piotr_janczukowicz.pagination.PageLinks;
 import io.github.piotr_janczukowicz.pagination.PageWalkGuard;
@@ -60,8 +61,6 @@ import org.slf4j.LoggerFactory;
  */
 public final class GitHubPagers {
 
-    private static final GitHubListSpec.ListJson DEFAULT_JSON = new GitHubCodecListJson();
-
     private static final String HOST_HINT = "; the Link host differs from the base URI host: configure the client with"
             + " the instance's configured hostname";
 
@@ -78,6 +77,7 @@ public final class GitHubPagers {
      * Fetches the first HTTP page of a list endpoint described by {@code spec}.
      *
      * @param executor HTTP executor, normally the GitHub client
+     * @param json decodes the body of each page
      * @param pagination page size and page-follow limits
      * @param target path, endpoint-specific filters, and headers merged last
      * @param request pagination token
@@ -87,33 +87,36 @@ public final class GitHubPagers {
      * @throws IOException if the transport fails
      * @throws NullPointerException if any argument is {@code null}
      * @throws IllegalArgumentException if the kind of {@code request} is not in {@code spec}'s allowed kinds, or an
-     *     explicit {@code per_page} exceeds the endpoint maximum
+     *     explicit {@code per_page} exceeds the endpoint maximum, or the query already holds a parameter that
+     *     {@code request} sets
      */
     public static <T> GitHubPage<T> start(
             final HttpClientExecutor executor,
+            final JsonCodec json,
             final PaginationConfiguration pagination,
             final GitHubPageTarget target,
             final GitHubPageRequest request,
             final GitHubListSpec<T> spec)
             throws IOException {
         requireNonNull(executor, "executor");
+        requireNonNull(json, "json");
         requireNonNull(pagination, "pagination");
         requireNonNull(target, "target");
         requireNonNull(request, "request");
         requireNonNull(spec, "spec");
-        GitHubPageRequestKindValidators.requireSupported(request, spec.allowedKinds());
+        spec.requireSupported(request);
         final GitHubListSpec.SearchDecoder<T> searchDecoder = spec.searchDecoder();
         if (searchDecoder != null) {
-            return startSearch(executor, pagination, target, request, searchDecoder.bind(DEFAULT_JSON));
+            return startSearch(executor, pagination, target, request, response -> searchDecoder.decode(response, json));
         }
-        final GitHubPageDecoder<T> decoder = spec.bindDecoder(DEFAULT_JSON);
-        final Paging paging = new Paging(spec.sendPerPage(), spec.maxPerPage());
+        final GitHubListSpec.Decoder<T> decoder = spec.decoder();
+        final Paging paging = new Paging(spec.isPerPageSent(), spec.maxPerPage());
         final Shape<T> shape = new Shape<>(
                 response -> {
                     if (response.statusCode() == HttpStatus.NO_CONTENT.code()) {
                         return new ListPage<>(List.of(), null, null);
                     }
-                    final GitHubPageBody<T> body = requireNonNull(decoder.decode(response), "items");
+                    final GitHubPageBody<T> body = decoder.decode(response, json);
                     return new ListPage<>(body.items(), body.totalCount(), body.taskCounts());
                 },
                 false);
@@ -137,7 +140,8 @@ public final class GitHubPagers {
      * @return first decoded page
      * @throws IOException if the transport fails
      * @throws NullPointerException if any argument is {@code null}
-     * @throws IllegalArgumentException if {@code request} is not a page-number or no-pagination token
+     * @throws IllegalArgumentException if {@code request} is not a page-number or no-pagination token, or the query
+     *     already holds a parameter that {@code request} sets
      */
     public static <T> GitHubPage<T> startSearch(
             final HttpClientExecutor executor,
@@ -151,11 +155,34 @@ public final class GitHubPagers {
         requireNonNull(target, "target");
         requireNonNull(request, "request");
         requireNonNull(decoder, "decoder");
-        GitHubPageRequestKindValidators.requireSupported(request, GitHubPageRequestKindValidators.PAGE);
+        GitHubListSpec.requireSupported(request, GitHubPageRequestKindValidators.PAGE);
         final Paging paging = new Paging(true, PaginationConfiguration.MAX_PER_PAGE);
         final Shape<T> shape =
                 new Shape<>(response -> new SearchPage<>(requireNonNull(decoder.decode(response), "envelope")), true);
         return new Session<>(executor, pagination, target, request, paging, shape).fetchFirst();
+    }
+
+    /**
+     * Adds the page parameters of a request to a call that is sent once, not as a walk.
+     *
+     * @param call the call
+     * @param request the page to ask for
+     * @param kinds the kinds of request the endpoint accepts besides one without parameters
+     * @param pagination the page size of a request that names none
+     * @return new call
+     * @throws NullPointerException if an argument is {@code null}
+     * @throws IllegalArgumentException if the endpoint does not accept this kind of request, the request names a page
+     *     size above 100, or the query already holds a parameter that the request sets
+     */
+    public static HttpCall withPageParameters(
+            final HttpCall call,
+            final GitHubPageRequest request,
+            final Set<GitHubPageRequestKind> kinds,
+            final PaginationConfiguration pagination) {
+        requireNonNull(call, "call");
+        GitHubListSpec.requireSupported(request, kinds);
+        final int perPage = GitHubPageQueries.boundPerPage(request, pagination, PaginationConfiguration.MAX_PER_PAGE);
+        return call.withQueryValues(GitHubPageQueries.queryValues(request, call.query(), perPage, true));
     }
 
     static boolean isSearchCapReached(final int initialPage, final int perPage, final int resultsSeen) {
@@ -252,10 +279,7 @@ public final class GitHubPagers {
             this.path = target.path();
             this.baseQuery = HttpUris.unmodifiableQueryValues(target.query());
             this.isPerPageSent = paging.isPerPageSent();
-            if (!isPerPageSent) {
-                GitHubPageRequestKindValidators.requireDefaultPerPage(request, noPerPageAllowed(request));
-            }
-            this.perPage = GitHubPageQueries.effectivePerPage(request, pagination, paging.maxPerPage());
+            this.perPage = GitHubPageQueries.boundPerPage(request, pagination, paging.maxPerPage());
             this.initialPage = pageNumber(request);
             this.firstRequest = request;
             this.latestStartIndex = startIndexOf(request);
@@ -275,16 +299,6 @@ public final class GitHubPagers {
 
         private static int pageNumber(final GitHubPageRequest request) {
             return request instanceof final GitHubPageNumberRequest pageRequest ? pageRequest.page() : 1;
-        }
-
-        private static Set<GitHubPageRequestKind> noPerPageAllowed(final GitHubPageRequest request) {
-            return switch (GitHubPageRequestKind.of(request)) {
-                case SINCE, NONE -> GitHubPageRequestKindValidators.SINCE;
-                case CURSOR -> GitHubPageRequestKindValidators.CURSOR;
-                case PAGE -> GitHubPageRequestKindValidators.PAGE;
-                case DELIVERY_CURSOR -> GitHubPageRequestKindValidators.DELIVERY_CURSOR;
-                case START_INDEX -> GitHubPageRequestKindValidators.START_INDEX;
-            };
         }
 
         private GitHubPage<T> fetchFirst() throws IOException {

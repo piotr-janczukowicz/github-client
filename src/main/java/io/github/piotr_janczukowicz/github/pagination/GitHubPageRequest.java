@@ -21,11 +21,11 @@ public sealed interface GitHubPageRequest
                 GitHubStartIndexRequest {
 
     /**
-     * Explicit {@code per_page} from the factory, if any.
+     * The page size that this request asks for.
      *
-     * @return per-page size when set at creation; empty to use client configuration at bind
+     * @return the size, or empty to use the configured page size
      */
-    OptionalInt explicitPerPage();
+    OptionalInt perPage();
 
     /**
      * Writes this token's query parameters ({@code page}, {@code since}, or cursor params) into {@code query}. Does not

@@ -19,12 +19,6 @@ class GitHubPageRequestKindTest {
         assertThat(GitHubPageRequestKind.of(request)).isEqualTo(kind);
     }
 
-    @ParameterizedTest
-    @MethodSource("labels")
-    void label_shouldMatchKind(final GitHubPageRequestKind kind, final String label) {
-        assertThat(kind.label()).isEqualTo(label);
-    }
-
     @Test
     void of_shouldThrow_whenRequestNull() {
         final Throwable thrown = catchThrowable(() -> GitHubPageRequestKind.of(null));
@@ -40,15 +34,5 @@ class GitHubPageRequestKindTest {
                 Arguments.of(GitHubPageRequest.byCursor(), GitHubPageRequestKind.CURSOR),
                 Arguments.of(GitHubPageRequest.byDeliveryCursor(), GitHubPageRequestKind.DELIVERY_CURSOR),
                 Arguments.of(GitHubPageRequest.byStartIndex(), GitHubPageRequestKind.START_INDEX));
-    }
-
-    private static Stream<Arguments> labels() {
-        return Stream.of(
-                Arguments.of(GitHubPageRequestKind.NONE, "none"),
-                Arguments.of(GitHubPageRequestKind.PAGE, "page"),
-                Arguments.of(GitHubPageRequestKind.SINCE, "since"),
-                Arguments.of(GitHubPageRequestKind.CURSOR, "cursor"),
-                Arguments.of(GitHubPageRequestKind.DELIVERY_CURSOR, "delivery cursor"),
-                Arguments.of(GitHubPageRequestKind.START_INDEX, "start index"));
     }
 }

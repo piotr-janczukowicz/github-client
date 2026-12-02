@@ -4,11 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
+import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKindValidators;
+import io.github.piotr_janczukowicz.github.pagination.GitHubSinceRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubTaskCounts;
 import io.github.piotr_janczukowicz.http.HttpResponse;
+import io.github.piotr_janczukowicz.json.JsonCodec;
+import io.github.piotr_janczukowicz.json.JsonDecodeException;
 import io.github.piotr_janczukowicz.json.JsonType;
 import io.github.piotr_janczukowicz.json.JsonTypes;
+import io.github.piotr_janczukowicz.json.jackson.JacksonJsonCodec;
+import io.github.piotr_janczukowicz.json.jackson.JsonMappers;
 import io.github.piotr_janczukowicz.pagination.PaginationConfiguration;
 import io.github.piotr_janczukowicz.test.http.HttpResponses;
 import io.github.piotr_janczukowicz.testsupport.UnitTest;
@@ -20,6 +26,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 @UnitTest
 class GitHubListSpecTest {
 
+    private static final JsonCodec CODEC =
+            new JacksonJsonCodec(JsonMappers.snakeCase().build());
     private static final JsonType<List<String>> STRINGS = JsonTypes.listOf(String.class);
 
     @Test
@@ -28,7 +36,7 @@ class GitHubListSpecTest {
 
         assertSoftly(softly -> {
             softly.assertThat(spec.allowedKinds()).isEqualTo(GitHubPageRequestKindValidators.PAGE);
-            softly.assertThat(spec.sendPerPage()).isTrue();
+            softly.assertThat(spec.isPerPageSent()).isTrue();
             softly.assertThat(spec.maxPerPage()).isEqualTo(PaginationConfiguration.MAX_PER_PAGE);
         });
     }
@@ -46,7 +54,7 @@ class GitHubListSpecTest {
 
         assertSoftly(softly -> {
             softly.assertThat(spec.allowedKinds()).isEqualTo(GitHubPageRequestKindValidators.CURSOR);
-            softly.assertThat(spec.sendPerPage()).isTrue();
+            softly.assertThat(spec.isPerPageSent()).isTrue();
         });
     }
 
@@ -57,7 +65,7 @@ class GitHubListSpecTest {
 
         assertSoftly(softly -> {
             softly.assertThat(spec.allowedKinds()).isEqualTo(GitHubPageRequestKindValidators.PAGE);
-            softly.assertThat(spec.sendPerPage()).isTrue();
+            softly.assertThat(spec.isPerPageSent()).isTrue();
             softly.assertThat(spec.searchDecoder()).isNotNull();
         });
     }
@@ -66,19 +74,8 @@ class GitHubListSpecTest {
     void search_shouldReadItemsAndTotal_whenReadAsAList() {
         final GitHubListSpec<String> spec = GitHubListSpec.search(
                 String.class, wrapper -> List.of(wrapper.split(",")), String::length, wrapper -> false);
-        final GitHubListSpec.ListJson json = new GitHubListSpec.ListJson() {
-            @Override
-            public <R> R decode(final HttpResponse response, final Class<R> type) {
-                return type.cast("a,b");
-            }
 
-            @Override
-            public <R> R decode(final HttpResponse response, final JsonType<R> type) {
-                throw new UnsupportedOperationException();
-            }
-        };
-
-        final GitHubPageBody<String> body = spec.bindDecoder(json).decode(HttpResponses.ok("x"));
+        final GitHubPageBody<String> body = spec.decoder().decode(HttpResponses.ok("\"a,b\""), CODEC);
 
         assertSoftly(softly -> {
             softly.assertThat(body.items()).containsExactly("a", "b");
@@ -111,7 +108,7 @@ class GitHubListSpecTest {
     void withoutPerPage_shouldOmitPerPage_whenCalled() {
         assertThat(GitHubListSpec.array(GitHubPageRequestKindValidators.CURSOR, STRINGS)
                         .withoutPerPage()
-                        .sendPerPage())
+                        .isPerPageSent())
                 .isFalse();
     }
 
@@ -125,7 +122,7 @@ class GitHubListSpecTest {
             softly.assertThat(spec.maxPerPage()).isEqualTo(PaginationConfiguration.MAX_PER_PAGE);
             softly.assertThat(capped.maxPerPage()).isEqualTo(30);
             softly.assertThat(capped.allowedKinds()).isEqualTo(GitHubPageRequestKindValidators.PAGE);
-            softly.assertThat(capped.sendPerPage()).isTrue();
+            softly.assertThat(capped.isPerPageSent()).isTrue();
         });
     }
 
@@ -152,13 +149,14 @@ class GitHubListSpecTest {
 
         assertSoftly(softly -> {
             softly.assertThat(spec.allowedKinds()).isEqualTo(GitHubPageRequestKindValidators.SINCE);
-            softly.assertThat(spec.sendPerPage()).isTrue();
+            softly.assertThat(spec.isPerPageSent()).isTrue();
         });
     }
 
     @Test
     void sinceWithoutPerPage_shouldOmitPerPage_whenCalled() {
-        assertThat(GitHubListSpec.since(STRINGS).withoutPerPage().sendPerPage()).isFalse();
+        assertThat(GitHubListSpec.since(STRINGS).withoutPerPage().isPerPageSent())
+                .isFalse();
     }
 
     @Test
@@ -262,29 +260,6 @@ class GitHubListSpecTest {
     }
 
     @Test
-    void maxPerPage_shouldSetMaxPerPage_whenBuilt() {
-        final GitHubListSpec<String> spec = GitHubListSpec.<String>builder()
-                .allowedKinds(GitHubPageRequestKindValidators.PAGE)
-                .decoder(json -> response -> GitHubPageBody.of(List.of()))
-                .maxPerPage(30)
-                .build();
-
-        assertThat(spec.maxPerPage()).isEqualTo(30);
-        assertThat(spec.sendPerPage()).isTrue();
-    }
-
-    @Test
-    void constructor_shouldThrow_whenMaxPerPageOutOfRange() {
-        final Throwable thrown = catchThrowable(() -> GitHubListSpec.<String>builder()
-                .allowedKinds(GitHubPageRequestKindValidators.PAGE)
-                .decoder(json -> response -> GitHubPageBody.of(List.of()))
-                .maxPerPage(0)
-                .build());
-
-        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("maxPerPage");
-    }
-
-    @Test
     void pages_shouldThrow_whenTypeNull() {
         final Throwable thrown = catchThrowable(() -> GitHubListSpec.pages(null));
 
@@ -292,11 +267,57 @@ class GitHubListSpecTest {
     }
 
     @Test
-    void builder_shouldThrow_whenAllowedKindsNull() {
-        final Throwable thrown =
-                catchThrowable(() -> GitHubListSpec.<String>builder().allowedKinds(null));
+    void array_shouldThrow_whenAllowedKindsNull() {
+        final Throwable thrown = catchThrowable(() -> GitHubListSpec.array(null, STRINGS));
 
-        assertThat(thrown).isInstanceOf(NullPointerException.class);
+        assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("allowedKinds");
+    }
+
+    @Test
+    void array_shouldRefuseTheBody_whenItIsNoArray() {
+        final GitHubListSpec<Wrapper> spec = GitHubListSpec.pages(JsonTypes.listOf(Wrapper.class));
+        final HttpResponse response = HttpResponses.ok("{\"message\":\"moved\"}");
+
+        final Throwable thrown = catchThrowable(() -> spec.decoder().decode(response, CODEC));
+
+        assertThat(thrown).isInstanceOf(JsonDecodeException.class).hasMessageContaining("JSON array");
+    }
+
+    @Test
+    void requireSupported_shouldNameTheKindAndTheAcceptedOnes_whenTheSpecDoesNotAllowIt() {
+        final GitHubListSpec<String> spec = GitHubListSpec.pages(STRINGS);
+
+        final Throwable thrown = catchThrowable(() -> spec.requireSupported(GitHubPageRequest.byCursor()));
+
+        assertThat(thrown)
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(
+                        "unsupported pagination request: this list does not accept a CURSOR page request; it accepts"
+                                + " [NONE, PAGE]");
+    }
+
+    @Test
+    void requireSupported_shouldAcceptTheKindAndNone_whenTheSpecAllowsIt() {
+        final GitHubListSpec<String> spec = GitHubListSpec.pages(STRINGS);
+
+        assertSoftly(softly -> {
+            softly.assertThatCode(() -> spec.requireSupported(GitHubPageRequest.byPage()))
+                    .doesNotThrowAnyException();
+            softly.assertThatCode(() -> spec.requireSupported(GitHubPageRequest.none()))
+                    .doesNotThrowAnyException();
+        });
+    }
+
+    @Test
+    void requireSupported_shouldRefuseAPageSize_whenNoneIsSent() {
+        final GitHubListSpec<String> spec = GitHubListSpec.since(STRINGS).withoutPerPage();
+        final GitHubPageRequest sized = GitHubSinceRequest.first(20);
+
+        final Throwable thrown = catchThrowable(() -> spec.requireSupported(sized));
+
+        assertThat(thrown)
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("unsupported pagination request: this list does not accept a page size");
     }
 
     @Test
@@ -313,7 +334,7 @@ class GitHubListSpecTest {
 
         assertSoftly(softly -> {
             softly.assertThat(spec.allowedKinds()).isEqualTo(GitHubPageRequestKindValidators.START_INDEX);
-            softly.assertThat(spec.sendPerPage()).isFalse();
+            softly.assertThat(spec.isPerPageSent()).isFalse();
             softly.assertThat(spec.maxPerPage()).isEqualTo(PaginationConfiguration.MAX_PER_PAGE);
         });
     }
@@ -340,9 +361,7 @@ class GitHubListSpecTest {
     }
 
     private static GitHubPageBody<String> decodeWrapper(final GitHubListSpec<String> spec, final String json) {
-        final GitHubPageDecoder<String> decoder = spec.bindDecoder(new GitHubCodecListJson());
-
-        return decoder.decode(HttpResponses.ok(json));
+        return spec.decoder().decode(HttpResponses.ok(json), CODEC);
     }
 
     record Wrapper(List<String> items, Integer total) {}

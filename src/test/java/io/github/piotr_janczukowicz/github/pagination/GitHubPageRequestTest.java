@@ -23,7 +23,7 @@ class GitHubPageRequestTest {
     void none_shouldOmitPaginationQuery_whenCreated() {
         final GitHubPageRequest request = GitHubPageRequest.none();
 
-        assertThat(request.explicitPerPage()).isEmpty();
+        assertThat(request.perPage()).isEmpty();
     }
 
     @Test
@@ -41,7 +41,7 @@ class GitHubPageRequestTest {
 
         assertSoftly(softly -> {
             softly.assertThat(request.page()).isEqualTo(1);
-            softly.assertThat(request.explicitPerPage()).isEmpty();
+            softly.assertThat(request.perPage()).isEmpty();
         });
     }
 
@@ -51,7 +51,7 @@ class GitHubPageRequestTest {
 
         assertSoftly(softly -> {
             softly.assertThat(request.page()).isEqualTo(2);
-            softly.assertThat(request.explicitPerPage()).hasValue(50);
+            softly.assertThat(request.perPage()).hasValue(50);
         });
     }
 
@@ -68,7 +68,7 @@ class GitHubPageRequestTest {
     void factories_shouldThrow_whenPerPageBelowOne(final ThrowingCallable call) {
         final Throwable thrown = catchThrowable(call);
 
-        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("perPage");
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("pageSize");
     }
 
     @Test
@@ -77,7 +77,7 @@ class GitHubPageRequestTest {
 
         assertSoftly(softly -> {
             softly.assertThat(request.since()).isEqualTo(100L);
-            softly.assertThat(request.explicitPerPage()).hasValue(20);
+            softly.assertThat(request.perPage()).hasValue(20);
         });
     }
 
@@ -87,7 +87,7 @@ class GitHubPageRequestTest {
 
         assertSoftly(softly -> {
             softly.assertThat(request.since()).isNull();
-            softly.assertThat(request.explicitPerPage()).hasValue(15);
+            softly.assertThat(request.perPage()).hasValue(15);
         });
     }
 
@@ -97,7 +97,7 @@ class GitHubPageRequestTest {
 
         assertSoftly(softly -> {
             softly.assertThat(request.since()).isNull();
-            softly.assertThat(request.explicitPerPage()).isEmpty();
+            softly.assertThat(request.perPage()).isEmpty();
         });
     }
 
@@ -135,7 +135,7 @@ class GitHubPageRequestTest {
         assertSoftly(softly -> {
             softly.assertThat(request.beforeCursor()).isEmpty();
             softly.assertThat(request.afterCursor()).isEmpty();
-            softly.assertThat(request.explicitPerPage()).hasValue(10);
+            softly.assertThat(request.perPage()).hasValue(10);
         });
     }
 
@@ -146,7 +146,7 @@ class GitHubPageRequestTest {
         assertSoftly(softly -> {
             softly.assertThat(request.beforeCursor()).isEmpty();
             softly.assertThat(request.afterCursor()).isEmpty();
-            softly.assertThat(request.explicitPerPage()).isEmpty();
+            softly.assertThat(request.perPage()).isEmpty();
         });
     }
 
@@ -156,7 +156,7 @@ class GitHubPageRequestTest {
 
         assertSoftly(softly -> {
             softly.assertThat(request.cursorValue()).isEmpty();
-            softly.assertThat(request.explicitPerPage()).hasValue(10);
+            softly.assertThat(request.perPage()).hasValue(10);
         });
     }
 
@@ -185,7 +185,7 @@ class GitHubPageRequestTest {
         assertSoftly(softly -> {
             softly.assertThat(request.beforeCursor()).hasValue("token");
             softly.assertThat(request.afterCursor()).isEmpty();
-            softly.assertThat(request.explicitPerPage()).hasValue(15);
+            softly.assertThat(request.perPage()).hasValue(15);
         });
     }
 
@@ -247,7 +247,7 @@ class GitHubPageRequestTest {
 
         assertSoftly(softly -> {
             softly.assertThat(request).isEqualTo(GitHubStartIndexRequest.first());
-            softly.assertThat(request.explicitPerPage()).isEmpty();
+            softly.assertThat(request.perPage()).isEmpty();
         });
     }
 
@@ -258,7 +258,7 @@ class GitHubPageRequestTest {
         assertSoftly(softly -> {
             softly.assertThat(request.startIndex()).isEqualTo(21);
             softly.assertThat(request.count()).isEqualTo(50);
-            softly.assertThat(request.explicitPerPage()).isEmpty();
+            softly.assertThat(request.perPage()).isEmpty();
         });
     }
 

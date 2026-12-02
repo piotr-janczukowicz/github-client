@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 final class TestApi extends GitHubResourceApi {
 
@@ -44,6 +45,14 @@ final class TestApi extends GitHubResourceApi {
     @Override
     public HttpCall delete(final PathTemplate path, final Object... values) {
         return super.delete(path, values);
+    }
+
+    public String text(final HttpCall call) throws IOException {
+        return fetchText(call);
+    }
+
+    public Optional<String> textIfFound(final HttpCall call) throws IOException {
+        return findText(call);
     }
 
     public void checkGhesVersion(final String since, final String until) {

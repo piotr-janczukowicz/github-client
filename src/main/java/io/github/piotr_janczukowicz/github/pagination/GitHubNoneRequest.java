@@ -16,7 +16,7 @@ public record GitHubNoneRequest() implements GitHubPageRequest {
      * @return empty
      */
     @Override
-    public OptionalInt explicitPerPage() {
+    public OptionalInt perPage() {
         return OptionalInt.empty();
     }
 

@@ -20,25 +20,6 @@ module io.github.piotr_janczukowicz.githubclient {
     exports io.github.piotr_janczukowicz.github.json;
     exports io.github.piotr_janczukowicz.github.pagination;
 
-    opens io.github.piotr_janczukowicz.github.client to
-            tools.jackson.databind,
-            common.core;
     opens io.github.piotr_janczukowicz.github.client.app to
-            tools.jackson.databind,
-            common.core;
-    opens io.github.piotr_janczukowicz.github.client.exception to
-            tools.jackson.databind,
-            common.core;
-    opens io.github.piotr_janczukowicz.github.client.pagination to
-            tools.jackson.databind,
-            common.core;
-    opens io.github.piotr_janczukowicz.github.client.ratelimit to
-            tools.jackson.databind,
-            common.core;
-    opens io.github.piotr_janczukowicz.github.json to
-            tools.jackson.databind,
-            common.core;
-    opens io.github.piotr_janczukowicz.github.pagination to
-            tools.jackson.databind,
-            common.core;
+            tools.jackson.databind;
 }

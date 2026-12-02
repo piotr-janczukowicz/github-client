@@ -85,8 +85,7 @@ public final class GitHubClients {
      * @param configuration base URI, transport, concurrency, retry, mutation interval and listeners of the client
      * @return client that owns its transport; close it when done
      * @throws NullPointerException if an argument is {@code null}
-     * @throws IllegalArgumentException if {@code userAgent} is blank or has characters other than visible ASCII, or the
-     *     default headers of the configuration set {@code User-Agent} or {@code X-GitHub-Api-Version}
+     * @throws IllegalArgumentException if {@code userAgent} is blank or has characters other than visible ASCII
      */
     public static GitHubClient create(
             final AuthenticationProvider auth, final String userAgent, final GitHubClientConfiguration configuration) {
@@ -119,8 +118,7 @@ public final class GitHubClients {
      * @param configuration base URI, transport, retry and listeners of the client
      * @return client that owns its transport; close it when done
      * @throws NullPointerException if an argument is {@code null}
-     * @throws IllegalArgumentException if {@code userAgent} is blank or has characters other than visible ASCII, or the
-     *     default headers of the configuration set {@code User-Agent} or {@code X-GitHub-Api-Version}
+     * @throws IllegalArgumentException if {@code userAgent} is blank or has characters other than visible ASCII
      */
     public static GitHubClient createTokenClient(
             final AuthenticationProvider auth, final String userAgent, final GitHubClientConfiguration configuration) {
@@ -128,15 +126,8 @@ public final class GitHubClients {
         HttpUserAgents.requireValid(userAgent);
         requireNonNull(configuration, CONFIGURATION_PARAMETER);
         final HttpTransport base = HttpTransports.create(configuration.transport());
-        try {
-            return DefaultGitHubClient.builder(ClientStacks.retrying(base, configuration.retry()), configuration, auth)
-                    .userAgent(userAgent)
-                    .build();
-        } catch (final RuntimeException rejected) {
-            // The builder refused an argument, so no client owns the stack yet, and it is released here.
-            ClientStacks.logRefused(rejected);
-            base.close();
-            throw rejected;
-        }
+        return DefaultGitHubClient.builder(ClientStacks.retrying(base, configuration.retry()), configuration, auth)
+                .userAgent(userAgent)
+                .build();
     }
 }

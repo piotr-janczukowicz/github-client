@@ -19,23 +19,18 @@ import io.github.piotr_janczukowicz.http.HttpMethod;
 import io.github.piotr_janczukowicz.http.HttpResponse;
 import io.github.piotr_janczukowicz.json.JsonCodec;
 import io.github.piotr_janczukowicz.util.ListUtils;
-import io.github.piotr_janczukowicz.util.StringUtils;
 import java.net.URI;
 import java.nio.charset.Charset;
 import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
-import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public final class GitHubErrors {
+final class GitHubErrors {
 
     static final int MAX_JSON_BYTES = 1_048_576;
-
-    private static final Pattern INVISIBLE_FORMATTING =
-            Pattern.compile("[\u200B-\u200F\u2028-\u202E\u2060-\u2069\uFEFF]");
 
     private static final Logger LOG = LoggerFactory.getLogger(GitHubErrors.class);
 
@@ -135,16 +130,8 @@ public final class GitHubErrors {
                 scrubbed(item.resource()), scrubbed(item.field()), scrubbed(item.code()), scrubbed(item.message()));
     }
 
-    // Server text reaches logs through the exception message, so a character that could forge a log line, an escape
-    // sequence or a reordered display becomes a space: the ISO control characters, the Unicode line and paragraph
-    // separators, the zero-width and bidirectional marks and the byte order mark. The raw body keeps the text as it
-    // came.
     private static @Nullable String scrubbed(final @Nullable String text) {
-        return text == null
-                ? null
-                : INVISIBLE_FORMATTING
-                        .matcher(StringUtils.replaceControlCharacters(text, ' '))
-                        .replaceAll(" ");
+        return text == null ? null : HttpErrorBodies.scrubbed(text);
     }
 
     private static String fallbackMessage(final int statusCode) {

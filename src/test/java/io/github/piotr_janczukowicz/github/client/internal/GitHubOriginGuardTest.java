@@ -392,4 +392,51 @@ class GitHubOriginGuardTest {
 
         assertThat(guard.requireTarget(HttpMethod.POST, raw, parsed)).isSameAs(parsed);
     }
+
+    @Test
+    void requireTarget_shouldAllowAPostToTheGraphqlEndpoint_whenTheHostIsAnEnterpriseServer() {
+        final GitHubOriginGuard guard = new GitHubOriginGuard(URI.create("https://ghe.example/api/v3/"));
+        final URI uri = URI.create("https://ghe.example/api/graphql");
+        final ParsedUrl url = ParsedUrl.of(uri);
+
+        assertThat(guard.requireTarget(HttpMethod.POST, url)).isSameAs(url);
+        assertThat(guard.requireTarget(HttpMethod.POST, uri, url)).isSameAs(url);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "https://ghe.example/api/graphql/x",
+                "https://other.example/api/graphql",
+                "https://ghe.example/api/graphql2",
+                "https://ghe.example:444/api/graphql"
+            })
+    void requireTarget_shouldRefuseAPost_whenThePathOrOriginIsNotTheGraphqlEndpoint(final String target) {
+        final GitHubOriginGuard guard = new GitHubOriginGuard(URI.create("https://ghe.example/api/v3/"));
+        final ParsedUrl url = ParsedUrl.of(URI.create(target));
+
+        final Throwable thrown = catchThrowable(() -> guard.requireTarget(HttpMethod.POST, url));
+
+        assertThat(thrown).isInstanceOf(HttpOriginViolationException.class);
+    }
+
+    @Test
+    void requireTarget_shouldRefuseAGet_whenTheTargetIsTheGraphqlEndpointOfAnEnterpriseServer() {
+        final GitHubOriginGuard guard = new GitHubOriginGuard(URI.create("https://ghe.example/api/v3/"));
+        final ParsedUrl url = ParsedUrl.of(URI.create("https://ghe.example/api/graphql"));
+
+        final Throwable thrown = catchThrowable(() -> guard.requireTarget(HttpMethod.GET, url));
+
+        assertThat(thrown).isInstanceOf(HttpOriginViolationException.class);
+    }
+
+    @Test
+    void requireTarget_shouldRefuseAPostToTheEnterprisePath_whenTheHostIsGithub() {
+        final GitHubOriginGuard guard = new GitHubOriginGuard(URI.create("https://proxy.example/github/"));
+        final ParsedUrl url = ParsedUrl.of(URI.create("https://proxy.example/api/graphql"));
+
+        final Throwable thrown = catchThrowable(() -> guard.requireTarget(HttpMethod.POST, url));
+
+        assertThat(thrown).isInstanceOf(HttpOriginViolationException.class);
+    }
 }

@@ -19,6 +19,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @UnitTest
 class GitHubPageQueriesTest {
@@ -95,58 +96,80 @@ class GitHubPageQueriesTest {
 
     @ParameterizedTest
     @MethodSource("requestsForNullBoundPerPage")
-    void effectivePerPage_shouldThrow_whenConfigNull(final GitHubPageRequest request) {
-        final Throwable thrown = catchThrowable(() -> GitHubPageQueries.effectivePerPage(request, null));
+    void boundPerPage_shouldThrow_whenConfigNull(final GitHubPageRequest request) {
+        final Throwable thrown = catchThrowable(() -> GitHubPageQueries.boundPerPage(request, null, 100));
 
         assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("config");
     }
 
     @Test
-    void effectivePerPage_shouldReturnConfigValue_whenGitHubNoneRequest() {
+    void boundPerPage_shouldReturnConfigValue_whenGitHubNoneRequest() {
         final PaginationConfiguration config = PaginationConfiguration.defaults();
 
-        final int perPage = GitHubPageQueries.effectivePerPage(GitHubPageRequest.none(), config);
+        final int perPage = GitHubPageQueries.boundPerPage(GitHubPageRequest.none(), config, 100);
 
         assertThat(perPage).isEqualTo(config.perPage());
     }
 
     @Test
-    void effectivePerPage_shouldReturnConfigValue_whenExplicitPerPageOmitted() {
+    void boundPerPage_shouldReturnConfigValue_whenExplicitPerPageOmitted() {
         final PaginationConfiguration config =
                 PaginationConfiguration.builder().perPage(40).build();
 
-        final int perPage = GitHubPageQueries.effectivePerPage(GitHubPageRequest.bySince(), config);
+        final int perPage = GitHubPageQueries.boundPerPage(GitHubPageRequest.bySince(), config, 100);
 
         assertThat(perPage).isEqualTo(40);
     }
 
     @Test
-    void effectivePerPage_shouldReturnExplicitValue_whenWithinConfig() {
+    void boundPerPage_shouldReturnExplicitValue_whenWithinConfig() {
         final PaginationConfiguration config = PaginationConfiguration.defaults();
 
-        final int perPage = GitHubPageQueries.effectivePerPage(GitHubSinceRequest.first(10), config);
+        final int perPage = GitHubPageQueries.boundPerPage(GitHubSinceRequest.first(10), config, 100);
 
         assertThat(perPage).isEqualTo(10);
     }
 
     @Test
-    void effectivePerPage_shouldThrow_whenExplicitExceedsEndpointMax() {
+    void boundPerPage_shouldThrow_whenExplicitExceedsEndpointMax() {
         final PaginationConfiguration config = PaginationConfiguration.defaults();
 
         final Throwable thrown =
-                catchThrowable(() -> GitHubPageQueries.effectivePerPage(GitHubSinceRequest.first(101), config));
+                catchThrowable(() -> GitHubPageQueries.boundPerPage(GitHubSinceRequest.first(101), config, 100));
 
         assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("100");
     }
 
     @Test
-    void effectivePerPage_shouldThrow_whenExplicitExceedsMaxPerPage() {
+    void boundPerPage_shouldThrow_whenExplicitExceedsMaxPerPage() {
         final PaginationConfiguration config = PaginationConfiguration.defaults();
 
         final Throwable thrown =
-                catchThrowable(() -> GitHubPageQueries.effectivePerPage(GitHubSinceRequest.first(50), config, 30));
+                catchThrowable(() -> GitHubPageQueries.boundPerPage(GitHubSinceRequest.first(50), config, 30));
 
         assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("30");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"page", "per_page"})
+    void queryValues_shouldRefuse_whenTheBaseQueryHoldsAPaginationParameter(final String name) {
+        final Map<String, List<String>> base = Map.of(name, List.of("9"));
+
+        final Throwable thrown =
+                catchThrowable(() -> GitHubPageQueries.queryValues(GitHubPageNumberRequest.of(2), base, 30, true));
+
+        assertThat(thrown)
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageStartingWith("the query must not hold " + name);
+    }
+
+    @Test
+    void queryValues_shouldKeepThePaginationParametersOfTheBaseQuery_whenTheRequestSetsNone() {
+        final Map<String, List<String>> base = Map.of("page", List.of("9"), "per_page", List.of("5"));
+
+        final Map<String, List<String>> query = GitHubPageQueries.queryValues(GitHubPageRequest.none(), base, 30, true);
+
+        assertThat(query).containsOnlyKeys("page", "per_page");
     }
 
     @Test

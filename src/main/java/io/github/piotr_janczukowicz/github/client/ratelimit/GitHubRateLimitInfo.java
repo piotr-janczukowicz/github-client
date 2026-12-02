@@ -10,6 +10,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.OptionalInt;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -79,17 +80,11 @@ public record GitHubRateLimitInfo(
 
         return GitHubRateLimitClassifiers.classify(response, clock)
                 .map(kind -> new GitHubRateLimitInfo(
-                        response.header(GitHubHeaders.RATE_LIMIT_LIMIT)
-                                .map(GitHubRateLimitClassifiers::integer)
-                                .orElse(null),
-                        response.header(GitHubHeaders.RATE_LIMIT_REMAINING)
-                                .map(GitHubRateLimitClassifiers::integer)
-                                .orElse(null),
-                        response.header(GitHubHeaders.RATE_LIMIT_USED)
-                                .map(GitHubRateLimitClassifiers::integer)
-                                .orElse(null),
-                        response.header(GitHubHeaders.RATE_LIMIT_RESET)
-                                .map(GitHubRateLimitClassifiers::epochSecond)
+                        boxed(response.headers().getInt(GitHubHeaders.RATE_LIMIT_LIMIT)),
+                        boxed(response.headers().getInt(GitHubHeaders.RATE_LIMIT_REMAINING)),
+                        boxed(response.headers().getInt(GitHubHeaders.RATE_LIMIT_USED)),
+                        response.headers()
+                                .getEpochSecond(GitHubHeaders.RATE_LIMIT_RESET)
                                 .orElse(null),
                         response.header(GitHubHeaders.RATE_LIMIT_RESOURCE).orElse(null),
                         GitHubRateLimitClassifiers.retryAfter(response, clock).orElse(null),
@@ -170,5 +165,9 @@ public record GitHubRateLimitInfo(
     public enum Kind {
         PRIMARY,
         SECONDARY
+    }
+
+    private static @Nullable Integer boxed(final OptionalInt number) {
+        return number.isPresent() ? number.getAsInt() : null;
     }
 }

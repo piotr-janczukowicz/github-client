@@ -138,7 +138,7 @@ public final class ClientStacks {
         }
     }
 
-    public static void logRefused(final RuntimeException rejected) {
+    private static void logRefused(final RuntimeException rejected) {
         LOG.atDebug()
                 .setMessage("The GitHub client was refused with {}: {}; the transport is closed")
                 .addArgument(rejected.getClass().getName())

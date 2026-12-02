@@ -10,18 +10,15 @@ import org.jspecify.annotations.Nullable;
  * Since-id pagination token.
  *
  * @param since since id to start after, or {@code null} for the first page
- * @param perPage explicit per-page size, or {@code null} to take it from the client configuration; read it as
- *     {@link #explicitPerPage()}
+ * @param pageSize the page size, or {@code null} to use the configured one; GitHub accepts at most 100
  */
 public record GitHubSinceRequest(
-        @Nullable Long since, @Nullable Integer perPage) implements GitHubPageRequest {
+        @Nullable Long since, @Nullable Integer pageSize) implements GitHubPageRequest {
 
     public static final String SINCE_PARAM = "since";
 
     public GitHubSinceRequest {
-        if (perPage != null) {
-            requireAtLeast(perPage, 1, "perPage");
-        }
+        requireAtLeast(pageSize, 1, "pageSize");
     }
 
     /**
@@ -67,8 +64,8 @@ public record GitHubSinceRequest(
     }
 
     @Override
-    public OptionalInt explicitPerPage() {
-        return perPage == null ? OptionalInt.empty() : OptionalInt.of(perPage);
+    public OptionalInt perPage() {
+        return pageSize == null ? OptionalInt.empty() : OptionalInt.of(pageSize);
     }
 
     /**

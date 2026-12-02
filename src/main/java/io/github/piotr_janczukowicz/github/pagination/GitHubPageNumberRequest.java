@@ -10,18 +10,15 @@ import org.jspecify.annotations.Nullable;
  * Page-number pagination token.
  *
  * @param page 1-based page index
- * @param perPage explicit per-page size, or {@code null} to take it from the client configuration; read it as
- *     {@link #explicitPerPage()}
+ * @param pageSize the page size, or {@code null} to use the configured one; GitHub accepts at most 100
  */
-public record GitHubPageNumberRequest(int page, @Nullable Integer perPage) implements GitHubPageRequest {
+public record GitHubPageNumberRequest(int page, @Nullable Integer pageSize) implements GitHubPageRequest {
 
     public static final String PAGE_PARAM = "page";
 
     public GitHubPageNumberRequest {
         requireAtLeast(page, 1, PAGE_PARAM);
-        if (perPage != null) {
-            requireAtLeast(perPage, 1, "perPage");
-        }
+        requireAtLeast(pageSize, 1, "pageSize");
     }
 
     /**
@@ -48,8 +45,8 @@ public record GitHubPageNumberRequest(int page, @Nullable Integer perPage) imple
     }
 
     @Override
-    public OptionalInt explicitPerPage() {
-        return perPage == null ? OptionalInt.empty() : OptionalInt.of(perPage);
+    public OptionalInt perPage() {
+        return pageSize == null ? OptionalInt.empty() : OptionalInt.of(pageSize);
     }
 
     /**

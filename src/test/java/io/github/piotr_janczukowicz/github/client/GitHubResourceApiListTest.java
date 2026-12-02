@@ -10,7 +10,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.piotr_janczukowicz.github.client.pagination.GitHubListSpec;
-import io.github.piotr_janczukowicz.github.client.pagination.GitHubPageBody;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPage;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageNumberRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequest;
@@ -127,11 +126,8 @@ class GitHubResourceApiListTest {
             thrown = catchThrowable(() -> new PaginationApi(TestClients.caller(client))
                     .listPages(
                             GitHubPageNumberRequest.of(1, 31),
-                            GitHubListSpec.<TestAttestation>builder()
-                                    .allowedKinds(GitHubPageRequestKindValidators.PAGE)
-                                    .decoder(json -> response -> GitHubPageBody.of(List.of()))
-                                    .maxPerPage(30)
-                                    .build()));
+                            GitHubListSpec.pages(JsonTypes.listOf(TestAttestation.class))
+                                    .withMaxPerPage(30)));
         }
 
         assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessage("perPage must be at most 30");
@@ -179,7 +175,7 @@ class GitHubResourceApiListTest {
 
         private GitHubPage<TestAttestation> listWithCount(final String path, final GitHubPageRequest request)
                 throws IOException {
-            return list(
+            return pageList(
                     PathTemplate.of(path),
                     Map.of(),
                     request,
@@ -191,7 +187,7 @@ class GitHubResourceApiListTest {
         }
 
         private GitHubPage<TestAttestation> listWithNullItems() throws IOException {
-            return list(
+            return pageList(
                     PathTemplate.of("/attestations"),
                     Map.of(),
                     GitHubPageRequest.byCursor(),
@@ -200,7 +196,7 @@ class GitHubResourceApiListTest {
         }
 
         private GitHubPage<TestAttestation> listWithoutCount() throws IOException {
-            return list(
+            return pageList(
                     PathTemplate.of("/attestations"),
                     Map.of(),
                     GitHubPageRequest.byCursor(),
@@ -213,7 +209,7 @@ class GitHubResourceApiListTest {
 
         private GitHubPage<TestAttestation> listPaged(final String path, final GitHubPageRequest request)
                 throws IOException {
-            return list(
+            return pageList(
                     PathTemplate.of(path),
                     Map.of(),
                     request,
@@ -226,12 +222,12 @@ class GitHubResourceApiListTest {
 
         private GitHubPage<TestAttestation> listPages(
                 final GitHubPageRequest request, final GitHubListSpec<TestAttestation> spec) throws IOException {
-            return list(PathTemplate.of("/items"), Map.of(), request, spec);
+            return pageList(PathTemplate.of("/items"), Map.of(), request, spec);
         }
 
         private GitHubPage<TestAttestation> listCursors(
                 final GitHubPageRequest request, final GitHubListSpec<TestAttestation> spec) throws IOException {
-            return list(PathTemplate.of("/items"), Map.of(), request, spec);
+            return pageList(PathTemplate.of("/items"), Map.of(), request, spec);
         }
     }
 }

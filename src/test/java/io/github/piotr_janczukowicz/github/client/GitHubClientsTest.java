@@ -1,8 +1,6 @@
 package io.github.piotr_janczukowicz.github.client;
 
-import static io.github.piotr_janczukowicz.github.GitHubHeaders.API_VERSION;
 import static io.github.piotr_janczukowicz.http.HttpHeaderNames.RETRY_AFTER;
-import static io.github.piotr_janczukowicz.http.HttpHeaderNames.USER_AGENT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
@@ -218,33 +216,18 @@ class GitHubClientsTest {
     }
 
     @Test
-    void createTokenClient_shouldRejectUserAgentDefaultHeader_whenDefaultHeaderSetByClient() {
-        final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
-                .defaultHeaders(HttpHeaders.of(USER_AGENT, "other-agent/2.0"))
-                .build();
-
-        final Throwable thrown = catchThrowable(
-                () -> GitHubClients.createTokenClient(TestClients.auth(), TestClients.USER_AGENT, configuration));
-
-        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining(USER_AGENT);
-    }
-
-    @Test
-    void assemble_shouldCloseTransport_whenDefaultHeaderSetByClient() {
+    void assemble_shouldCloseTransport_whenTheUserAgentIsBlank() {
         final HttpTransport transport = HttpTransportMocks.mock();
-        final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
-                .defaultHeaders(HttpHeaders.of(API_VERSION, "2022-11-28"))
-                .build();
 
         final Throwable thrown = catchThrowable(() -> ClientStacks.assemble(
                 transport,
                 TestClients.auth(),
-                TestClients.USER_AGENT,
-                configuration,
+                " ",
+                GitHubClientConfiguration.defaults(),
                 TestGitHubClients.TEST_MUTATION_INTERVAL,
                 GitHubClientsTest::retryingOver));
 
-        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining(API_VERSION);
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("userAgent");
         verify(transport).close();
     }
 

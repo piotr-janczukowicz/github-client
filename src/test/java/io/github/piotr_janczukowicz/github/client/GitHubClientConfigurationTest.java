@@ -21,6 +21,7 @@ import java.util.List;
 import nl.altindag.log.LogCaptor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -416,5 +417,18 @@ class GitHubClientConfigurationTest {
             softly.assertThat(catchThrowable(() -> builder.mutationInterval(null)))
                     .isInstanceOf(NullPointerException.class);
         });
+    }
+
+    @ParameterizedTest
+    @CsvSource({"x-github-api-version, X-GitHub-Api-Version", "user-agent, User-Agent"})
+    void build_shouldRefuse_whenDefaultHeadersSetAHeaderOfTheClient(final String header, final String named) {
+        final GitHubClientConfiguration.Builder builder =
+                GitHubClientConfiguration.builder().defaultHeaders(HttpHeaders.of(header, "other"));
+
+        final Throwable thrown = catchThrowable(builder::build);
+
+        assertThat(thrown)
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageStartingWith("defaultHeaders must not set " + named);
     }
 }

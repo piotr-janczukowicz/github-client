@@ -5,63 +5,53 @@ import static io.github.piotr_janczukowicz.util.ValidationUtils.requireNonNull;
 
 import io.github.piotr_janczukowicz.github.pagination.GitHubIssueSearchType;
 import io.github.piotr_janczukowicz.github.pagination.GitHubLexicalFallbackReason;
+import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKind;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKindValidators;
 import io.github.piotr_janczukowicz.github.pagination.GitHubSearchEnvelope;
 import io.github.piotr_janczukowicz.github.pagination.GitHubStartIndexRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubTaskCounts;
 import io.github.piotr_janczukowicz.http.HttpResponse;
+import io.github.piotr_janczukowicz.http.client.internal.ListBodies;
+import io.github.piotr_janczukowicz.json.JsonCodec;
 import io.github.piotr_janczukowicz.json.JsonType;
 import io.github.piotr_janczukowicz.pagination.PaginationConfiguration;
 import io.github.piotr_janczukowicz.util.ListUtils;
 import io.github.piotr_janczukowicz.util.SetUtils;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 import org.jspecify.annotations.Nullable;
 
 /**
- * How a list GET decodes items and binds {@code per_page}. Further pages come from the {@code Link} header, except for
- * a {@link GitHubStartIndexRequest} walk, which derives them from the body.
+ * What one list endpoint accepts and returns: the kinds of page request it supports, whether and up to which size it
+ * takes a page size, and how the body of a page is read. Further pages come from the {@code Link} header, except for a
+ * {@link GitHubStartIndexRequest} walk, which derives them from the body.
  *
- * @param allowedKinds accepted active pagination kinds
- *     ({@link io.github.piotr_janczukowicz.github.pagination.GitHubNoneRequest} always allowed)
- * @param decoder maps one HTTP response to a page body once JSON decode is bound
- * @param sendPerPage whether to send {@code per_page} on the first request
- * @param maxPerPage endpoint maximum for {@code per_page}
- * @param searchDecoder reads a Search API page with its envelope and makes the walk a search walk (the result cap, the
- *     envelope on the page), or {@code null} for a list
  * @param <T> item type
  */
-public record GitHubListSpec<T>(
-        Set<GitHubPageRequestKind> allowedKinds,
-        Decoder<T> decoder,
-        boolean sendPerPage,
-        int maxPerPage,
-        @Nullable SearchDecoder<T> searchDecoder) {
+public final class GitHubListSpec<T> {
 
-    public GitHubListSpec {
-        allowedKinds = SetUtils.copyOf(allowedKinds, "allowedKinds");
-        requireNonNull(decoder, "decoder");
-        requireBetween(maxPerPage, 1, PaginationConfiguration.MAX_PER_PAGE, "maxPerPage");
-    }
+    private final Set<GitHubPageRequestKind> allowedKinds;
+    private final Decoder<T> decoder;
+    private final @Nullable SearchDecoder<T> searchDecoder;
+    private final boolean isPerPageSent;
+    private final int maxPerPage;
 
-    /**
-     * Spec of a list.
-     *
-     * @param allowedKinds accepted active pagination kinds
-     * @param decoder maps one HTTP response to a page body once JSON decode is bound
-     * @param sendPerPage whether to send {@code per_page} on the first request
-     * @param maxPerPage endpoint maximum for {@code per_page}
-     */
-    public GitHubListSpec(
+    private GitHubListSpec(
             final Set<GitHubPageRequestKind> allowedKinds,
             final Decoder<T> decoder,
-            final boolean sendPerPage,
+            final @Nullable SearchDecoder<T> searchDecoder,
+            final boolean isPerPageSent,
             final int maxPerPage) {
-        this(allowedKinds, decoder, sendPerPage, maxPerPage, null);
+        this.allowedKinds = allowedKinds;
+        this.decoder = decoder;
+        this.searchDecoder = searchDecoder;
+        this.isPerPageSent = isPerPageSent;
+        this.maxPerPage = requireBetween(maxPerPage, 1, PaginationConfiguration.MAX_PER_PAGE, "maxPerPage");
     }
 
     /**
@@ -87,7 +77,11 @@ public record GitHubListSpec<T>(
      */
     public static <T> GitHubListSpec<T> array(
             final Set<GitHubPageRequestKind> allowedKinds, final JsonType<List<T>> type) {
-        return arraySpec(allowedKinds, type, true);
+        requireNonNull(type, "type");
+        return of(
+                allowedKinds,
+                (response, json) -> GitHubPageBody.of(ListBodies.decode(json, response.requireBodyBytes(), type)),
+                PaginationConfiguration.MAX_PER_PAGE);
     }
 
     /**
@@ -99,7 +93,7 @@ public record GitHubListSpec<T>(
      * @throws NullPointerException if {@code type} is {@code null}
      */
     public static <T> GitHubListSpec<T> since(final JsonType<List<T>> type) {
-        return arraySpec(GitHubPageRequestKindValidators.SINCE, type, true);
+        return array(GitHubPageRequestKindValidators.SINCE, type);
     }
 
     /**
@@ -149,23 +143,15 @@ public record GitHubListSpec<T>(
             final int maxPerPage) {
         requireNonNull(wrapperType, "wrapperType");
         requireNonNull(items, "items");
-        return GitHubListSpec.<T>builder()
-                .allowedKinds(allowedKinds)
-                .decoder(json -> response -> {
-                    final W wrapper = json.decode(response, wrapperType);
-                    final List<T> listed = items.apply(wrapper);
-                    final List<T> decoded = ListUtils.orEmpty(listed);
-                    if (totalCount == null) {
-                        return GitHubPageBody.of(decoded);
-                    }
-                    final Integer total = totalCount.apply(wrapper);
-                    if (total == null) {
-                        return GitHubPageBody.of(decoded);
-                    }
-                    return GitHubPageBody.of(decoded, total);
-                })
-                .maxPerPage(maxPerPage)
-                .build();
+        return of(
+                allowedKinds,
+                (response, json) -> {
+                    final W wrapper = json.decode(response.requireBodyBytes(), wrapperType);
+                    final List<T> decoded = ListUtils.orEmpty(items.apply(wrapper));
+                    final Integer total = totalCount == null ? null : totalCount.apply(wrapper);
+                    return total == null ? GitHubPageBody.of(decoded) : GitHubPageBody.of(decoded, total);
+                },
+                maxPerPage);
     }
 
     /**
@@ -210,15 +196,13 @@ public record GitHubListSpec<T>(
         requireNonNull(wrapperType, "wrapperType");
         requireNonNull(items, "items");
         requireNonNull(taskCounts, "taskCounts");
-        return GitHubListSpec.<T>builder()
-                .allowedKinds(allowedKinds)
-                .decoder(json -> response -> {
-                    final W wrapper = json.decode(response, wrapperType);
-                    final List<T> listed = items.apply(wrapper);
-                    return GitHubPageBody.of(ListUtils.orEmpty(listed), taskCounts.apply(wrapper));
-                })
-                .maxPerPage(PaginationConfiguration.MAX_PER_PAGE)
-                .build();
+        return of(
+                allowedKinds,
+                (response, json) -> {
+                    final W wrapper = json.decode(response.requireBodyBytes(), wrapperType);
+                    return GitHubPageBody.of(ListUtils.orEmpty(items.apply(wrapper)), taskCounts.apply(wrapper));
+                },
+                PaginationConfiguration.MAX_PER_PAGE);
     }
 
     /**
@@ -270,8 +254,8 @@ public record GitHubListSpec<T>(
         requireNonNull(incompleteResults, "incompleteResults");
         requireNonNull(searchType, "searchType");
         requireNonNull(lexicalFallbackReasons, "lexicalFallbackReasons");
-        final SearchDecoder<T> searchDecoder = json -> response -> {
-            final W wrapper = json.decode(response, wrapperType);
+        final SearchDecoder<T> searchDecoder = (response, json) -> {
+            final W wrapper = json.decode(response.requireBodyBytes(), wrapperType);
             return new GitHubSearchEnvelope<>(
                     totalCount.applyAsInt(wrapper),
                     incompleteResults.test(wrapper),
@@ -281,185 +265,105 @@ public record GitHubListSpec<T>(
         };
         return new GitHubListSpec<>(
                 GitHubPageRequestKindValidators.PAGE,
-                json -> response -> {
-                    final GitHubSearchEnvelope<T> envelope =
-                            searchDecoder.bind(json).decode(response);
+                (response, json) -> {
+                    final GitHubSearchEnvelope<T> envelope = searchDecoder.decode(response, json);
                     return GitHubPageBody.of(envelope.items(), envelope.totalCount());
                 },
+                searchDecoder,
                 true,
-                PaginationConfiguration.MAX_PER_PAGE,
-                searchDecoder);
+                PaginationConfiguration.MAX_PER_PAGE);
     }
 
     /**
-     * Copy that never sends {@code per_page}.
+     * Copy that never sends a page size and refuses a request that names one.
      *
-     * @return spec
+     * @return the spec
      */
     public GitHubListSpec<T> withoutPerPage() {
-        return new GitHubListSpec<>(allowedKinds, decoder, false, maxPerPage, searchDecoder);
+        return new GitHubListSpec<>(allowedKinds, decoder, searchDecoder, false, maxPerPage);
     }
 
     /**
-     * Copy with a lower {@code per_page} cap, for endpoints that document a maximum below the default.
+     * Copy with a lower limit of the page size, for an endpoint that documents one.
      *
-     * @param maxPerPage inclusive maximum
-     * @return copy with the cap
-     * @throws IllegalArgumentException if {@code maxPerPage} is outside {@code 1..MAX_PER_PAGE}
+     * @param maxPerPage the largest page size the endpoint accepts
+     * @return the spec
+     * @throws IllegalArgumentException if {@code maxPerPage} is outside
+     *     {@code 1..}{@value PaginationConfiguration#MAX_PER_PAGE}
      */
     public GitHubListSpec<T> withMaxPerPage(final int maxPerPage) {
-        return new GitHubListSpec<>(allowedKinds, decoder, sendPerPage, maxPerPage, searchDecoder);
+        return new GitHubListSpec<>(allowedKinds, decoder, searchDecoder, isPerPageSent, maxPerPage);
     }
 
     /**
-     * Builder initialized to send {@code per_page} at {@link PaginationConfiguration#MAX_PER_PAGE}.
+     * The kinds of request the endpoint accepts besides {@link GitHubPageRequestKind#NONE}, which every list accepts.
      *
-     * @param <T> item type
-     * @return builder
+     * @return the kinds; the set cannot be changed
      */
-    public static <T> Builder<T> builder() {
-        return new Builder<>();
+    public Set<GitHubPageRequestKind> allowedKinds() {
+        return allowedKinds;
     }
 
     /**
-     * Binds JSON decode for this spec.
+     * Checks that the endpoint accepts a request.
      *
-     * @param json JSON decode
-     * @return page-body decoder
+     * @param request the request
+     * @throws NullPointerException if {@code request} is {@code null}
+     * @throws IllegalArgumentException if the endpoint does not accept this kind of request, or the request names a
+     *     page size and the endpoint takes none
      */
-    GitHubPageDecoder<T> bindDecoder(final ListJson json) {
-        return decoder.bind(json);
+    public void requireSupported(final GitHubPageRequest request) {
+        requireSupported(request, allowedKinds);
+        if (!isPerPageSent && request.perPage().isPresent()) {
+            throw new IllegalArgumentException("unsupported pagination request: this list does not accept a page size");
+        }
     }
 
-    private static <T> GitHubListSpec<T> arraySpec(
-            final Set<GitHubPageRequestKind> allowedKinds, final JsonType<List<T>> type, final boolean sendPerPage) {
-        requireNonNull(type, "type");
-        return GitHubListSpec.<T>builder()
-                .allowedKinds(allowedKinds)
-                .decoder(json -> response -> GitHubPageBody.of(json.decode(response, type)))
-                .sendPerPage(sendPerPage)
-                .build();
+    static void requireSupported(final GitHubPageRequest request, final Set<GitHubPageRequestKind> allowed) {
+        final GitHubPageRequestKind kind = GitHubPageRequestKind.of(requireNonNull(request, "request"));
+        final Set<GitHubPageRequestKind> accepted = new TreeSet<>(requireNonNull(allowed, "allowed"));
+        accepted.add(GitHubPageRequestKind.NONE);
+        if (!accepted.contains(kind)) {
+            throw new IllegalArgumentException("unsupported pagination request: this list does not accept a " + kind
+                    + " page request; it accepts " + accepted);
+        }
+    }
+
+    Decoder<T> decoder() {
+        return decoder;
+    }
+
+    @Nullable SearchDecoder<T> searchDecoder() {
+        return searchDecoder;
+    }
+
+    boolean isPerPageSent() {
+        return isPerPageSent;
+    }
+
+    int maxPerPage() {
+        return maxPerPage;
+    }
+
+    static <T> GitHubListSpec<T> of(
+            final Set<GitHubPageRequestKind> allowedKinds, final Decoder<T> decoder, final int maxPerPage) {
+        return new GitHubListSpec<>(
+                SetUtils.copyOf(allowedKinds, "allowedKinds"),
+                requireNonNull(decoder, "decoder"),
+                null,
+                true,
+                maxPerPage);
     }
 
     @FunctionalInterface
-    public interface Decoder<T> {
+    interface Decoder<T> {
 
-        /**
-         * Decoder that uses {@code json} for body mapping.
-         *
-         * @param json JSON decode
-         * @return page-body decoder
-         */
-        GitHubPageDecoder<T> bind(ListJson json);
+        GitHubPageBody<T> decode(HttpResponse response, JsonCodec json);
     }
 
     @FunctionalInterface
-    public interface SearchDecoder<T> {
+    interface SearchDecoder<T> {
 
-        /**
-         * Decoder that uses {@code json} for body mapping.
-         *
-         * @param json JSON decode
-         * @return decoder of one search page into its envelope
-         */
-        GitHubSearchPageDecoder<T> bind(ListJson json);
-    }
-
-    public interface ListJson {
-
-        /**
-         * Decodes {@code response} as {@code type}.
-         *
-         * @param response GitHub response
-         * @param type target class
-         * @param <R> result type
-         * @return decoded value
-         */
-        <R> R decode(HttpResponse response, Class<R> type);
-
-        /**
-         * Decodes {@code response} as {@code type}.
-         *
-         * @param response GitHub response
-         * @param type target type
-         * @param <R> result type
-         * @return decoded value
-         */
-        <R> R decode(HttpResponse response, JsonType<R> type);
-    }
-
-    /**
-     * Builds a {@link GitHubListSpec}. Unset {@code sendPerPage} and {@code maxPerPage} keep the defaults.
-     *
-     * @param <T> item type
-     */
-    public static final class Builder<T> {
-
-        private @Nullable Set<GitHubPageRequestKind> allowedKinds;
-        private @Nullable Decoder<T> decoder;
-        private boolean isPerPageSent = true;
-        private int maxPerPage = PaginationConfiguration.MAX_PER_PAGE;
-
-        private Builder() {}
-
-        /**
-         * Sets accepted active pagination kinds.
-         *
-         * @param allowedKinds kinds; copied
-         * @return this builder
-         * @throws NullPointerException if {@code allowedKinds} is {@code null}
-         */
-        public Builder<T> allowedKinds(final Set<GitHubPageRequestKind> allowedKinds) {
-            this.allowedKinds = SetUtils.copyOf(allowedKinds, "allowedKinds");
-            return this;
-        }
-
-        /**
-         * Sets the response decoder factory.
-         *
-         * @param decoder binds JSON decode to one response
-         * @return this builder
-         * @throws NullPointerException if {@code decoder} is {@code null}
-         */
-        public Builder<T> decoder(final Decoder<T> decoder) {
-            this.decoder = requireNonNull(decoder, "decoder");
-            return this;
-        }
-
-        /**
-         * Sets whether to send {@code per_page}.
-         *
-         * @param sendPerPage whether to send {@code per_page}
-         * @return this builder
-         */
-        public Builder<T> sendPerPage(final boolean sendPerPage) {
-            this.isPerPageSent = sendPerPage;
-            return this;
-        }
-
-        /**
-         * Sets the endpoint maximum for {@code per_page}.
-         *
-         * @param maxPerPage inclusive maximum
-         * @return this builder
-         */
-        public Builder<T> maxPerPage(final int maxPerPage) {
-            this.maxPerPage = maxPerPage;
-            return this;
-        }
-
-        /**
-         * Builds the spec.
-         *
-         * @return spec
-         * @throws NullPointerException if {@code allowedKinds} or {@code decoder} was not set
-         */
-        public GitHubListSpec<T> build() {
-            return new GitHubListSpec<>(
-                    requireNonNull(allowedKinds, "allowedKinds"),
-                    requireNonNull(decoder, "decoder"),
-                    isPerPageSent,
-                    maxPerPage);
-        }
+        GitHubSearchEnvelope<T> decode(HttpResponse response, JsonCodec json);
     }
 }

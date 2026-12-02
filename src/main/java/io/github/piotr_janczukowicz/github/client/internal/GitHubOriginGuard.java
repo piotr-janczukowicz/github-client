@@ -8,7 +8,12 @@ import io.github.piotr_janczukowicz.http.uri.ParsedUrl;
 import java.net.URI;
 import org.jspecify.annotations.Nullable;
 
-public final class GitHubOriginGuard extends HttpOriginGuard {
+/**
+ * The origin guard of a GitHub client: it accepts what the base guard accepts under the API base, and additionally a
+ * {@code POST} to the uploads of the same instance and to the GraphQL endpoint of a GitHub Enterprise Server host,
+ * which lie outside that base.
+ */
+final class GitHubOriginGuard extends HttpOriginGuard {
 
     private static final String HTTPS = "https";
 
@@ -37,8 +42,7 @@ public final class GitHubOriginGuard extends HttpOriginGuard {
         requireNonNull(uri, "uri");
         if (method == HttpMethod.POST
                 && parsed != null
-                && (isUploadsOrigin(parsed)
-                        || (!hasDotSegments(uri) && (isGhesApiUploadsPath(parsed) || isConfiguredUploads(parsed))))) {
+                && (isUploadsOrigin(parsed) || (!hasDotSegments(uri) && isPostTarget(parsed)))) {
             return parsed;
         }
         return super.requireTarget(method, uri, parsed);
@@ -48,15 +52,16 @@ public final class GitHubOriginGuard extends HttpOriginGuard {
     public ParsedUrl requireTarget(final HttpMethod method, final ParsedUrl url) {
         requireNonNull(method, "method");
         if (method == HttpMethod.POST) {
-            return allowUploadPost(url);
+            return allowPost(url);
         }
         return requireApiTarget(url);
     }
 
     /**
-     * Allows {@code url} as a POST target: an uploads origin, a GHES {@code /api/uploads/} path, or an API target.
-     * {@code url} is already normalised, so a {@code .} or {@code ..} segment, literal or percent-encoded, has been
-     * resolved and cannot lead out of the checked prefix; the raw-URI overload checks dot segments itself.
+     * Allows {@code url} as a POST target: an uploads origin, the {@code /api/uploads/} or {@code /api/graphql} path of
+     * a GitHub Enterprise Server host, or an API target. {@code url} is already normalised, so a {@code .} or
+     * {@code ..} segment, literal or percent-encoded, has been resolved and cannot lead out of the checked prefix; the
+     * raw-URI overload checks dot segments itself.
      *
      * @param url absolute URL
      * @return {@code url}
@@ -64,9 +69,9 @@ public final class GitHubOriginGuard extends HttpOriginGuard {
      * @throws io.github.piotr_janczukowicz.http.client.HttpOriginViolationException if {@code url} is not an allowed
      *     target
      */
-    ParsedUrl allowUploadPost(final ParsedUrl url) {
+    ParsedUrl allowPost(final ParsedUrl url) {
         requireNonNull(url, "url");
-        if (isUploadsOrigin(url) || isGhesApiUploadsPath(url) || isConfiguredUploads(url)) {
+        if (isUploadsOrigin(url) || isPostTarget(url)) {
             return url;
         }
         return requireApiTarget(url);
@@ -93,8 +98,13 @@ public final class GitHubOriginGuard extends HttpOriginGuard {
                 && actual.encodedPath().startsWith(configured.encodedPath());
     }
 
-    private boolean isGhesApiUploadsPath(final ParsedUrl actual) {
-        return !isOffOrigin(actual) && apiBase.isGhesUploadsPath(actual.encodedPath());
+    private boolean isPostTarget(final ParsedUrl actual) {
+        return isGhesPath(actual) || isConfiguredUploads(actual);
+    }
+
+    private boolean isGhesPath(final ParsedUrl actual) {
+        return !isOffOrigin(actual)
+                && (apiBase.isGhesUploadsPath(actual.encodedPath()) || apiBase.isGhesGraphqlPath(actual.encodedPath()));
     }
 
     private @Nullable String uploadsHost() {

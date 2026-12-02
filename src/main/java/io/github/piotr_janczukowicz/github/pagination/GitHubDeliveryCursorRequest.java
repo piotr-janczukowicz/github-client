@@ -12,11 +12,10 @@ import org.jspecify.annotations.Nullable;
  * Webhook delivery cursor pagination token.
  *
  * @param cursor delivery cursor for the next page, or {@code null}; read it as {@link #cursorValue()}
- * @param perPage explicit per-page size, or {@code null} to take it from the client configuration; read it as
- *     {@link #explicitPerPage()}
+ * @param pageSize the page size, or {@code null} to use the configured one; GitHub accepts at most 100
  */
 public record GitHubDeliveryCursorRequest(
-        @Nullable String cursor, @Nullable Integer perPage) implements GitHubPageRequest {
+        @Nullable String cursor, @Nullable Integer pageSize) implements GitHubPageRequest {
 
     public static final String CURSOR_PARAM = "cursor";
 
@@ -24,9 +23,7 @@ public record GitHubDeliveryCursorRequest(
         if (cursor != null) {
             requireNotBlank(cursor, CURSOR_PARAM);
         }
-        if (perPage != null) {
-            requireAtLeast(perPage, 1, "perPage");
-        }
+        requireAtLeast(pageSize, 1, "pageSize");
     }
 
     /**
@@ -84,8 +81,8 @@ public record GitHubDeliveryCursorRequest(
     }
 
     @Override
-    public OptionalInt explicitPerPage() {
-        return perPage == null ? OptionalInt.empty() : OptionalInt.of(perPage);
+    public OptionalInt perPage() {
+        return pageSize == null ? OptionalInt.empty() : OptionalInt.of(pageSize);
     }
 
     /**

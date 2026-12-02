@@ -46,6 +46,8 @@ import io.github.piotr_janczukowicz.http.transport.HttpTransport;
 import io.github.piotr_janczukowicz.json.JsonCodec;
 import io.github.piotr_janczukowicz.json.JsonType;
 import io.github.piotr_janczukowicz.json.JsonTypes;
+import io.github.piotr_janczukowicz.json.jackson.JacksonJsonCodec;
+import io.github.piotr_janczukowicz.json.jackson.JsonMappers;
 import io.github.piotr_janczukowicz.test.TestClients;
 import io.github.piotr_janczukowicz.test.http.HttpResponses;
 import io.github.piotr_janczukowicz.test.model.TestUser;
@@ -56,6 +58,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -405,6 +408,54 @@ class GitHubCallerTest {
     }
 
     @Test
+    void graphql_shouldPostToTheGraphqlEndpoint_whenCalled() {
+        try (GitHubClient client = TestClients.client(transport)) {
+            final HttpCall call = GitHubCaller.of(client).graphql();
+
+            assertSoftly(softly -> {
+                softly.assertThat(call.method()).isEqualTo(HttpMethod.POST);
+                softly.assertThat(call.target())
+                        .isEqualTo(new HttpCall.AbsoluteUri(URI.create("https://api.github.com/graphql")));
+            });
+        }
+    }
+
+    @Test
+    void list_shouldDecodeEveryPageWithTheCodecOfTheCaller_whenItIsNotTheDefault() throws Exception {
+        when(transport.execute(any())).thenReturn(HttpResponses.ok("[1]"));
+        final AtomicInteger decoded = new AtomicInteger();
+        final JsonCodec codec = new JacksonJsonCodec(JsonMappers.snakeCase().build());
+        final JsonCodec counting = new JsonCodec() {
+            @Override
+            public byte[] encode(final Object value) {
+                return codec.encode(value);
+            }
+
+            @Override
+            public <T> T decode(final byte[] json, final Class<T> type) {
+                decoded.incrementAndGet();
+                return codec.decode(json, type);
+            }
+
+            @Override
+            public <T> T decode(final byte[] json, final JsonType<T> type) {
+                decoded.incrementAndGet();
+                return codec.decode(json, type);
+            }
+        };
+
+        try (GitHubClient client = TestClients.client(transport)) {
+            new GitHubCaller(client, counting)
+                    .list(
+                            HttpCall.get("/numbers"),
+                            GitHubPageRequest.byPage(),
+                            GitHubListSpec.pages(JsonTypes.listOf(Integer.class)));
+        }
+
+        assertThat(decoded).hasValue(1);
+    }
+
+    @Test
     void pageParameters_shouldBindPageAndPerPage_whenPageRequest() throws Exception {
         when(transport.execute(any())).thenReturn(okResponse());
 
@@ -422,7 +473,7 @@ class GitHubCallerTest {
         final Throwable thrown = catchThrowable(() -> caller.pageParameters(
                 api.get(COMMITS), GitHubPageRequest.byCursor(), GitHubPageRequestKindValidators.PAGE));
 
-        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("cursor");
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("CURSOR");
     }
 
     @Test
@@ -612,7 +663,7 @@ class GitHubCallerTest {
         final Throwable thrown = catchThrowable(() -> caller.list(
                 api.get(USERS), GitHubPageRequest.byCursor(), GitHubListSpec.pages(JsonTypes.listOf(Object.class))));
 
-        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("cursor");
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("CURSOR");
     }
 
     @Test
@@ -839,7 +890,7 @@ class GitHubCallerTest {
         final Throwable thrown = catchThrowable(() -> caller.search(
                 api.get(SEARCH_TOPICS), GitHubPageRequest.byCursor(), JsonTypes.of(JsonNode.class), TOPIC_ENVELOPE));
 
-        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("cursor");
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("CURSOR");
     }
 
     @Test

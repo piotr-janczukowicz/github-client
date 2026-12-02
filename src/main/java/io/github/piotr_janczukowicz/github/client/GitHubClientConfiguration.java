@@ -3,14 +3,17 @@ package io.github.piotr_janczukowicz.github.client;
 import static io.github.piotr_janczukowicz.util.ValidationUtils.requireAtLeast;
 import static io.github.piotr_janczukowicz.util.ValidationUtils.requireNonNull;
 
+import io.github.piotr_janczukowicz.github.GitHubHeaders;
 import io.github.piotr_janczukowicz.github.client.internal.GitHubTargetChecks;
 import io.github.piotr_janczukowicz.github.client.ratelimit.GitHubRateLimitListener;
+import io.github.piotr_janczukowicz.http.HttpHeaderNames;
 import io.github.piotr_janczukowicz.http.HttpHeaders;
 import io.github.piotr_janczukowicz.http.client.HttpCallObserver;
-import io.github.piotr_janczukowicz.http.client.HttpClientConfiguration;
+import io.github.piotr_janczukowicz.http.client.internal.RateLimitSettings;
 import io.github.piotr_janczukowicz.http.transport.ConditionalCacheConfiguration;
 import io.github.piotr_janczukowicz.http.transport.HttpTransportConfiguration;
 import io.github.piotr_janczukowicz.http.transport.RetryConfiguration;
+import io.github.piotr_janczukowicz.http.uri.HttpUris;
 import io.github.piotr_janczukowicz.pagination.PaginationConfiguration;
 import java.net.URI;
 import java.time.Duration;
@@ -35,8 +38,6 @@ public final class GitHubClientConfiguration {
 
     public static final URI DEFAULT_BASE_URI = URI.create("https://api.github.com/");
 
-    private static final int MIN_RATE_LIMIT_ATTEMPTS = 2;
-
     private final URI baseUri;
     private final HttpHeaders defaultHeaders;
     private final HttpTransportConfiguration transport;
@@ -53,9 +54,8 @@ public final class GitHubClientConfiguration {
 
     @SuppressWarnings("PMD.LawOfDemeter")
     private GitHubClientConfiguration(final Builder builder) {
-        final HttpClientConfiguration endpoint = new HttpClientConfiguration(builder.baseUri, builder.defaultHeaders);
-        this.baseUri = endpoint.baseUri();
-        this.defaultHeaders = endpoint.defaultHeaders();
+        this.baseUri = builder.baseUri;
+        this.defaultHeaders = builder.defaultHeaders;
         this.transport = builder.transport;
         this.retry = builder.retry;
         this.mutationInterval = builder.mutationInterval;
@@ -418,33 +418,36 @@ public final class GitHubClientConfiguration {
          * Validates and builds the configuration.
          *
          * @return configuration
-         * @throws IllegalArgumentException if {@code mutationInterval} is shorter than one second (negative for the
+         * @throws IllegalArgumentException if the base URI is not absolute, the default headers set {@code User-Agent}
+         *     or {@code X-GitHub-Api-Version}, {@code mutationInterval} is shorter than one second (negative for the
          *     GHES flavor), {@code retry} does not retry rate-limited responses, does not coordinate rate limits, or
          *     allows fewer than two rate-limit attempts; or if the {@link GitHubFlavor#GHES} flavor lacks a supported
          *     {@link #ghesVersion(GhesVersion)} or a base URI with the path {@code /api/v3/}, or a release is set for
          *     another flavor, or if the uploads URI is not an absolute http or https URI
          */
         public GitHubClientConfiguration build() {
-            requireRateLimitHandling(retry);
+            baseUri = HttpUris.withTrailingSlash(baseUri, "baseUri");
+            requireOwnHeaders(defaultHeaders);
+            RateLimitSettings.requireHandling(retry);
             requireAtLeast(
                     mutationInterval,
                     (flavor == null ? GitHubFlavor.CLOUD : flavor).minMutationInterval(),
                     "mutationInterval");
-            final GitHubClientConfiguration built = new GitHubClientConfiguration(this);
-            GitHubTargetChecks.requireGhesSettings(flavor, ghesVersion, built.baseUri());
+            GitHubTargetChecks.requireGhesSettings(flavor, ghesVersion, baseUri);
             GitHubTargetChecks.requireUploadsUri(uploadsUri);
-            return built;
+            return new GitHubClientConfiguration(this);
         }
 
-        private static void requireRateLimitHandling(final RetryConfiguration retry) {
-            if (!retry.retryable().retryRateLimitedResponses()) {
-                throw new IllegalArgumentException(
-                        "retry must retry rate-limited responses: GitHub's rate limits are always waited out");
+        private static void requireOwnHeaders(final HttpHeaders defaultHeaders) {
+            if (defaultHeaders.get(GitHubHeaders.API_VERSION).isPresent()) {
+                throw new IllegalArgumentException("defaultHeaders must not set " + GitHubHeaders.API_VERSION
+                        + ": the client always sends " + GitHubClient.API_VERSION
+                        + ", the version its models and endpoints were written for");
             }
-            if (!retry.coordinateRateLimits()) {
-                throw new IllegalArgumentException("retry must coordinate rate limits across calls");
+            if (defaultHeaders.get(HttpHeaderNames.USER_AGENT).isPresent()) {
+                throw new IllegalArgumentException("defaultHeaders must not set " + HttpHeaderNames.USER_AGENT
+                        + ": it is an argument of the client");
             }
-            requireAtLeast(retry.attempts().maxRateLimitAttempts(), MIN_RATE_LIMIT_ATTEMPTS, "maxRateLimitAttempts");
         }
     }
 }

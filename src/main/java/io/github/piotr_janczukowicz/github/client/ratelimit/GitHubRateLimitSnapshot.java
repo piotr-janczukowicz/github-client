@@ -6,10 +6,11 @@ import static io.github.piotr_janczukowicz.util.ValidationUtils.requireNotBlank;
 
 import io.github.piotr_janczukowicz.github.GitHubHeaders;
 import io.github.piotr_janczukowicz.http.HttpHeaders;
+import java.io.Serial;
+import java.io.Serializable;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Quota of one GitHub rate-limit resource as reported by the {@code X-RateLimit-*} headers of a response.
@@ -26,13 +27,19 @@ import org.jspecify.annotations.Nullable;
  * @param observedAt when the response carrying these values was received
  */
 public record GitHubRateLimitSnapshot(
-        String resource, int limit, int remaining, int used, Instant resetAt, Instant observedAt) {
+        String resource, int limit, int remaining, int used, Instant resetAt, Instant observedAt)
+        implements Serializable {
 
     /**
      * Resource of a response that carries quota headers but no {@code X-RateLimit-Resource}. It is a resource of its
      * own, so that such a response never overwrites the quota of {@code core}.
      */
     public static final String UNKNOWN_RESOURCE = "unknown";
+
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    private static final int ABSENT = -1;
 
     public GitHubRateLimitSnapshot {
         requireNotBlank(resource, "resource");
@@ -60,19 +67,19 @@ public record GitHubRateLimitSnapshot(
     public static Optional<GitHubRateLimitSnapshot> from(final HttpHeaders headers, final Instant observedAt) {
         requireNonNull(headers, "headers");
         requireNonNull(observedAt, "observedAt");
-        final Integer limit = integer(headers, GitHubHeaders.RATE_LIMIT_LIMIT);
-        final Integer remaining = integer(headers, GitHubHeaders.RATE_LIMIT_REMAINING);
-        final Instant resetAt = instant(headers, GitHubHeaders.RATE_LIMIT_RESET);
-        if (limit == null || remaining == null || resetAt == null || limit < 0 || remaining < 0) {
+        final int limit = headers.getInt(GitHubHeaders.RATE_LIMIT_LIMIT).orElse(ABSENT);
+        final int remaining = headers.getInt(GitHubHeaders.RATE_LIMIT_REMAINING).orElse(ABSENT);
+        final Optional<Instant> resetAt = headers.getEpochSecond(GitHubHeaders.RATE_LIMIT_RESET);
+        if (limit < 0 || remaining < 0 || resetAt.isEmpty()) {
             return Optional.empty();
         }
-        final Integer reported = integer(headers, GitHubHeaders.RATE_LIMIT_USED);
-        final int used = reported != null && reported >= 0 ? reported : Math.max(0, limit - remaining);
+        final int reported = headers.getInt(GitHubHeaders.RATE_LIMIT_USED).orElse(ABSENT);
+        final int used = reported >= 0 ? reported : Math.max(0, limit - remaining);
         final String resource = headers.get(GitHubHeaders.RATE_LIMIT_RESOURCE)
                 .map(String::trim)
                 .filter(value -> !value.isEmpty())
                 .orElse(UNKNOWN_RESOURCE);
-        return Optional.of(new GitHubRateLimitSnapshot(resource, limit, remaining, used, resetAt, observedAt));
+        return Optional.of(new GitHubRateLimitSnapshot(resource, limit, remaining, used, resetAt.get(), observedAt));
     }
 
     /**
@@ -99,13 +106,5 @@ public record GitHubRateLimitSnapshot(
         requireNonNull(now, "now");
         final Duration left = Duration.between(now, resetAt);
         return left.isNegative() ? Duration.ZERO : left;
-    }
-
-    private static @Nullable Integer integer(final HttpHeaders headers, final String name) {
-        return headers.get(name).map(GitHubRateLimitClassifiers::integer).orElse(null);
-    }
-
-    private static @Nullable Instant instant(final HttpHeaders headers, final String name) {
-        return headers.get(name).map(GitHubRateLimitClassifiers::epochSecond).orElse(null);
     }
 }

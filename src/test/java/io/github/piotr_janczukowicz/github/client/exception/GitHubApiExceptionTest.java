@@ -22,8 +22,8 @@ class GitHubApiExceptionTest {
 
     @Test
     void constructor_shouldExposeFields_whenCalled() {
-        final GitHubApiException exception =
-                new GitHubApiException(500, "Server Error", "https://docs.github.com", "raw");
+        final GitHubApiException exception = new GitHubApiException(
+                500, "Server Error", "https://docs.github.com", "raw", HttpHeaders.empty(), null, null);
 
         assertSoftly(softly -> {
             softly.assertThat(exception.statusCode()).isEqualTo(500);
@@ -35,7 +35,8 @@ class GitHubApiExceptionTest {
 
     @Test
     void constructor_shouldIgnoreBlankOptionalFields_whenCalled() {
-        final GitHubApiException exception = new GitHubApiException(500, "Server Error", "  ", "");
+        final GitHubApiException exception =
+                new GitHubApiException(500, "Server Error", "  ", "", HttpHeaders.empty(), null, null);
 
         assertSoftly(softly -> {
             softly.assertThat(exception.documentationUrl()).isEmpty();
@@ -45,15 +46,18 @@ class GitHubApiExceptionTest {
 
     @Test
     void subclasses_shouldExtendApiException_whenConstructed() {
-        final GitHubApiException authentication = new GitHubApiException(401, "auth", null, null);
+        final GitHubApiException authentication =
+                new GitHubApiException(401, "auth", null, null, HttpHeaders.empty(), null, null);
         final GitHubForbiddenException authorization =
                 new GitHubForbiddenException(403, "authz", null, null, null, HttpHeaders.empty(), null, null);
         final GitHubRateLimitException rateLimit =
                 new GitHubRateLimitException(429, "rate", null, null, null, HttpHeaders.empty(), null, null);
         final GitHubValidationException validation = new GitHubValidationException(
                 422, "validation", null, null, List.of(), HttpHeaders.empty(), null, null);
-        final GitHubApiException notFound = new GitHubApiException(404, "missing", null, null);
-        final GitHubApiException notModified = new GitHubApiException(304, "cached", null, null);
+        final GitHubApiException notFound =
+                new GitHubApiException(404, "missing", null, null, HttpHeaders.empty(), null, null);
+        final GitHubApiException notModified =
+                new GitHubApiException(304, "cached", null, null, HttpHeaders.empty(), null, null);
 
         assertSoftly(softly -> {
             softly.assertThat(authentication).isInstanceOf(GitHubApiException.class);
@@ -144,7 +148,8 @@ class GitHubApiExceptionTest {
 
     @Test
     void requestId_shouldBeEmptyAfterDeserialization_whenResponseHadNone() throws Exception {
-        final GitHubApiException original = new GitHubApiException(500, "Server Error", null, null);
+        final GitHubApiException original =
+                new GitHubApiException(500, "Server Error", null, null, HttpHeaders.empty(), null, null);
         final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
             out.writeObject(original);
@@ -167,7 +172,8 @@ class GitHubApiExceptionTest {
     void constructor_shouldTruncateMessageButKeepRawBody_whenMessageIsLong() {
         final String longMessage = "x".repeat(5000);
 
-        final GitHubApiException exception = new GitHubApiException(500, longMessage, null, longMessage);
+        final GitHubApiException exception =
+                new GitHubApiException(500, longMessage, null, longMessage, HttpHeaders.empty(), null, null);
 
         assertSoftly(softly -> {
             softly.assertThat(exception.getMessage()).hasSize(1024 + "... [truncated]".length());
@@ -180,7 +186,7 @@ class GitHubApiExceptionTest {
     void constructor_shouldKeepMessage_whenWithinLimit() {
         final String message = "y".repeat(1024);
 
-        assertThat(new GitHubApiException(500, message, null, null).getMessage())
+        assertThat(new GitHubApiException(500, message, null, null, HttpHeaders.empty(), null, null).getMessage())
                 .isEqualTo(message);
     }
 }

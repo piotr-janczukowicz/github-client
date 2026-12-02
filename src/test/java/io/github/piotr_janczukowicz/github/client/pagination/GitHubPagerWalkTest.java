@@ -40,6 +40,8 @@ import io.github.piotr_janczukowicz.http.transport.HttpTransport;
 import io.github.piotr_janczukowicz.json.JsonCodec;
 import io.github.piotr_janczukowicz.json.JsonType;
 import io.github.piotr_janczukowicz.json.JsonTypes;
+import io.github.piotr_janczukowicz.json.jackson.JacksonJsonCodec;
+import io.github.piotr_janczukowicz.json.jackson.JsonMappers;
 import io.github.piotr_janczukowicz.pagination.PaginationConfiguration;
 import io.github.piotr_janczukowicz.pagination.PaginationException;
 import io.github.piotr_janczukowicz.pagination.PaginationLimitExceededException;
@@ -62,6 +64,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -83,6 +86,8 @@ class GitHubPagerWalkTest {
 
     private static final JsonType<List<TestUser>> USERS_TYPE = JsonTypes.listOf(TestUser.class);
     private static final JsonCodec JSON_CODEC = new UserCodec();
+    private static final JsonCodec LIST_CODEC =
+            new JacksonJsonCodec(JsonMappers.snakeCase().build());
     private static final GitHubPageRequest FIRST_SINCE = GitHubSinceRequest.first(2);
     private static final JsonMapper JSON_MAPPER = JsonMapper.builder().build();
     private static final Map<String, List<String>> TOPICS_QUERY = Map.of("q", List.of("ruby"));
@@ -103,7 +108,8 @@ class GitHubPagerWalkTest {
             final PaginationConfiguration configured = client.pagination();
             final GitHubListSpec<TestUser> spec = usersSpec(request);
 
-            thrown = catchThrowable(() -> GitHubPagers.start(client, configured, target("/users"), request, spec));
+            thrown = catchThrowable(
+                    () -> GitHubPagers.start(client, LIST_CODEC, configured, target("/users"), request, spec));
         }
 
         assertThat(thrown)
@@ -151,7 +157,7 @@ class GitHubPagerWalkTest {
     @Test
     void load_shouldThrow_whenDecoderFails() throws Exception {
         when(transport.execute(any())).thenReturn(jsonResponse("empty-array.json"));
-        final GitHubPageDecoder<TestUser> decoder = unused -> {
+        final Function<HttpResponse, GitHubPageBody<TestUser>> decoder = unused -> {
             throw new IllegalStateException("broken");
         };
 
@@ -160,7 +166,8 @@ class GitHubPagerWalkTest {
             final PaginationConfiguration configured = client.pagination();
             final GitHubListSpec<TestUser> spec = spec(FIRST_SINCE, decoder);
 
-            thrown = catchThrowable(() -> GitHubPagers.start(client, configured, target("/users"), FIRST_SINCE, spec));
+            thrown = catchThrowable(
+                    () -> GitHubPagers.start(client, LIST_CODEC, configured, target("/users"), FIRST_SINCE, spec));
         }
 
         assertThat(thrown).isInstanceOf(IllegalStateException.class).hasMessageContaining("broken");
@@ -174,7 +181,7 @@ class GitHubPagerWalkTest {
                 .thenReturn(usersResponse("four", "five"))
                 .thenReturn(jsonResponse("users-three.json"));
         final AtomicInteger decodes = new AtomicInteger();
-        final GitHubPageDecoder<TestUser> decoder = response -> {
+        final Function<HttpResponse, GitHubPageBody<TestUser>> decoder = response -> {
             final List<TestUser> items =
                     JSON_CODEC.decode(response.body().mapBytes(bytes -> bytes, () -> new byte[0]), USERS_TYPE);
             if (decodes.incrementAndGet() == 2) {
@@ -213,7 +220,8 @@ class GitHubPagerWalkTest {
             final PaginationConfiguration configured = client.pagination();
             final GitHubListSpec<TestUser> spec = usersSpec(FIRST_SINCE);
 
-            thrown = catchThrowable(() -> GitHubPagers.start(client, configured, target("/users"), FIRST_SINCE, spec));
+            thrown = catchThrowable(
+                    () -> GitHubPagers.start(client, LIST_CODEC, configured, target("/users"), FIRST_SINCE, spec));
         }
 
         assertThat(thrown).isInstanceOf(GitHubApiException.class).hasMessageContaining("404");
@@ -726,7 +734,8 @@ class GitHubPagerWalkTest {
             final PaginationConfiguration configured = client.pagination();
             final GitHubListSpec<TestUser> spec = usersSpec(FIRST_SINCE);
 
-            thrown = catchThrowable(() -> GitHubPagers.start(client, configured, target("/users"), FIRST_SINCE, spec));
+            thrown = catchThrowable(
+                    () -> GitHubPagers.start(client, LIST_CODEC, configured, target("/users"), FIRST_SINCE, spec));
         }
 
         assertThat(thrown).isInstanceOf(GitHubApiException.class).hasMessageContaining("404");
@@ -787,8 +796,8 @@ class GitHubPagerWalkTest {
             final PaginationConfiguration configured = client.pagination();
             final GitHubListSpec<TestUser> spec = spec(GitHubPageRequest.none(), unused -> null);
 
-            thrown = catchThrowable(
-                    () -> GitHubPagers.start(client, configured, target("/users"), GitHubPageRequest.none(), spec));
+            thrown = catchThrowable(() -> GitHubPagers.start(
+                    client, LIST_CODEC, configured, target("/users"), GitHubPageRequest.none(), spec));
         }
 
         assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("items");
@@ -846,16 +855,17 @@ class GitHubPagerWalkTest {
         try (final GitHubClient client = TestClients.client(transport)) {
             thrown = catchThrowable(() -> GitHubPagers.start(
                     client,
+                    LIST_CODEC,
                     client.pagination(),
                     new GitHubPageTarget("/users", Map.of(), HttpHeaders.empty()),
                     GitHubPageRequest.byCursor(),
-                    GitHubListSpec.<TestUser>builder()
-                            .allowedKinds(GitHubPageRequestKindValidators.PAGE)
-                            .decoder(unused -> response -> GitHubPageBody.of(List.of()))
-                            .build()));
+                    GitHubListSpec.<TestUser>of(
+                            GitHubPageRequestKindValidators.PAGE,
+                            (response, unused) -> GitHubPageBody.of(List.of()),
+                            100)));
         }
 
-        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("cursor");
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("CURSOR");
     }
 
     @Test
@@ -870,7 +880,7 @@ class GitHubPagerWalkTest {
                     searchDecoder()));
         }
 
-        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("cursor");
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("CURSOR");
     }
 
     @Test
@@ -1034,14 +1044,15 @@ class GitHubPagerWalkTest {
         try (final GitHubClient client = TestClients.client(transport)) {
             GitHubPagers.start(
                     client,
+                    LIST_CODEC,
                     client.pagination(),
                     new GitHubPageTarget("/users", Map.of(), HttpHeaders.empty()),
                     GitHubPageRequest.byPage(),
-                    GitHubListSpec.<TestUser>builder()
-                            .allowedKinds(GitHubPageRequestKindValidators.PAGE)
-                            .decoder(unused -> response -> GitHubPageBody.of(List.of()))
-                            .sendPerPage(false)
-                            .build());
+                    GitHubListSpec.<TestUser>of(
+                                    GitHubPageRequestKindValidators.PAGE,
+                                    (response, unused) -> GitHubPageBody.of(List.of()),
+                                    100)
+                            .withoutPerPage());
         }
 
         assertThat(captureUri()).hasToString("https://api.github.com/users?page=1");
@@ -1056,14 +1067,13 @@ class GitHubPagerWalkTest {
         try (final GitHubClient client = TestClients.client(transport)) {
             GitHubPagers.start(
                     client,
+                    LIST_CODEC,
                     client.pagination(),
                     new GitHubPageTarget(path, Map.of(), HttpHeaders.empty()),
                     request,
-                    GitHubListSpec.<TestUser>builder()
-                            .allowedKinds(kindsFor(request))
-                            .decoder(unused -> response -> GitHubPageBody.of(List.of()))
-                            .sendPerPage(false)
-                            .build());
+                    GitHubListSpec.<TestUser>of(
+                                    kindsFor(request), (response, unused) -> GitHubPageBody.of(List.of()), 100)
+                            .withoutPerPage());
         }
 
         assertThat(captureUri()).hasToString(expectedUri);
@@ -1352,8 +1362,8 @@ class GitHubPagerWalkTest {
             final PaginationConfiguration configured = client.pagination();
             final GitHubListSpec<String> spec = namesSpec();
 
-            thrown = catchThrowable(
-                    () -> GitHubPagers.start(client, configured, target("/repos"), GitHubPageRequest.byPage(), spec));
+            thrown = catchThrowable(() -> GitHubPagers.start(
+                    client, LIST_CODEC, configured, target("/repos"), GitHubPageRequest.byPage(), spec));
         }
 
         assertThat(thrown).isInstanceOf(IllegalStateException.class).hasMessageContaining("no body");
@@ -1662,6 +1672,7 @@ class GitHubPagerWalkTest {
             final GitHubClient client, final GitHubPageRequest request, final HttpHeaders overlay) throws IOException {
         return GitHubPagers.start(
                 client,
+                LIST_CODEC,
                 client.pagination(),
                 new GitHubPageTarget("/scim", Map.of(), overlay),
                 request,
@@ -1673,6 +1684,7 @@ class GitHubPagerWalkTest {
             throws IOException {
         return GitHubPagers.start(
                 client,
+                LIST_CODEC,
                 client.pagination(),
                 new GitHubPageTarget("/repos", Map.of(), HttpHeaders.empty()),
                 request,
@@ -1706,12 +1718,18 @@ class GitHubPagerWalkTest {
         return new GitHubPageTarget(path, Map.of(), HttpHeaders.empty());
     }
 
-    private static <T> GitHubListSpec<T> spec(final GitHubPageRequest request, final GitHubPageDecoder<T> decoder) {
-        return GitHubListSpec.<T>builder()
-                .allowedKinds(kindsFor(request))
-                .decoder(decoder == null ? null : unused -> decoder)
-                .sendPerPage(true)
-                .build();
+    private static <T> GitHubListSpec<T> spec(
+            final GitHubPageRequest request, final Function<HttpResponse, GitHubPageBody<T>> decoder) {
+        return spec(kindsFor(request), decoder, true);
+    }
+
+    private static <T> GitHubListSpec<T> spec(
+            final Set<GitHubPageRequestKind> kinds,
+            final Function<HttpResponse, GitHubPageBody<T>> decoder,
+            final boolean isPerPageSent) {
+        final GitHubListSpec<T> spec =
+                GitHubListSpec.of(kinds, decoder == null ? null : (response, unused) -> decoder.apply(response), 100);
+        return isPerPageSent ? spec : spec.withoutPerPage();
     }
 
     private static GitHubListSpec<TestUser> usersSpec(final GitHubPageRequest request) {
@@ -1748,7 +1766,7 @@ class GitHubPagerWalkTest {
             final String path,
             final Map<String, List<String>> baseQuery,
             final GitHubPageRequest request,
-            final GitHubPageDecoder<T> decoder)
+            final Function<HttpResponse, GitHubPageBody<T>> decoder)
             throws IOException {
         return firstPage(client, overlayHeaders, path, baseQuery, request, decoder, true);
     }
@@ -1759,19 +1777,16 @@ class GitHubPagerWalkTest {
             final String path,
             final Map<String, List<String>> baseQuery,
             final GitHubPageRequest request,
-            final GitHubPageDecoder<T> decoder,
+            final Function<HttpResponse, GitHubPageBody<T>> decoder,
             final boolean sendPerPage)
             throws IOException {
         return GitHubPagers.start(
                 client,
+                LIST_CODEC,
                 client.pagination(),
                 new GitHubPageTarget(path, baseQuery, overlayHeaders),
                 request,
-                GitHubListSpec.<T>builder()
-                        .allowedKinds(kindsFor(request))
-                        .decoder(decoder == null ? null : unused -> decoder)
-                        .sendPerPage(sendPerPage)
-                        .build());
+                spec(kindsFor(request), decoder, sendPerPage));
     }
 
     private static Set<GitHubPageRequestKind> kindsFor(final GitHubPageRequest request) {
@@ -2273,7 +2288,8 @@ class GitHubPagerWalkTest {
             final GitHubListSpec<String> spec = scimNamesSpec();
             final GitHubPageRequest request = GitHubPageNumberRequest.of(1, 2);
 
-            thrown = catchThrowable(() -> GitHubPagers.start(client, configured, target("/scim"), request, spec));
+            thrown = catchThrowable(
+                    () -> GitHubPagers.start(client, LIST_CODEC, configured, target("/scim"), request, spec));
         }
 
         assertThat(thrown).isInstanceOf(IllegalArgumentException.class);
@@ -2288,7 +2304,8 @@ class GitHubPagerWalkTest {
             final GitHubListSpec<String> spec = namesSpec();
             final GitHubPageRequest request = GitHubStartIndexRequest.of(1, 2);
 
-            thrown = catchThrowable(() -> GitHubPagers.start(client, configured, target("/repos"), request, spec));
+            thrown = catchThrowable(
+                    () -> GitHubPagers.start(client, LIST_CODEC, configured, target("/repos"), request, spec));
         }
 
         assertThat(thrown).isInstanceOf(IllegalArgumentException.class);

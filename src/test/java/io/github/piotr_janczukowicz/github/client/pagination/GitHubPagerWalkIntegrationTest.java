@@ -227,14 +227,15 @@ class GitHubPagerWalkIntegrationTest {
             final GitHubClient client = wire.client();
             second = GitHubPagers.start(
                             client,
+                            CODEC,
                             client.pagination(),
                             new GitHubPageTarget(ITEMS_PATH, Map.of(), HttpHeaders.of("X-Overlay", "walk-1")),
                             GitHubPageNumberRequest.of(1, 1),
-                            GitHubListSpec.<TestUser>builder()
-                                    .allowedKinds(GitHubPageRequestKindValidators.PAGE)
-                                    .decoder(unused -> response -> GitHubPageBody.of(CODEC.decode(
-                                            response.body().mapBytes(bytes -> bytes, () -> new byte[0]), USERS_TYPE)))
-                                    .build())
+                            GitHubListSpec.<TestUser>of(
+                                    GitHubPageRequestKindValidators.PAGE,
+                                    (response, unused) -> GitHubPageBody.of(CODEC.decode(
+                                            response.body().mapBytes(bytes -> bytes, () -> new byte[0]), USERS_TYPE)),
+                                    100))
                     .next();
         }
 
@@ -270,14 +271,15 @@ class GitHubPagerWalkIntegrationTest {
             throws IOException {
         return GitHubPagers.start(
                 client,
+                CODEC,
                 client.pagination(),
                 new GitHubPageTarget(ITEMS_PATH, Map.of(), HttpHeaders.empty()),
                 request,
-                GitHubListSpec.<TestUser>builder()
-                        .allowedKinds(kindsFor(request))
-                        .decoder(unused -> response -> GitHubPageBody.of(
-                                CODEC.decode(response.body().mapBytes(bytes -> bytes, () -> new byte[0]), USERS_TYPE)))
-                        .build());
+                GitHubListSpec.<TestUser>of(
+                        kindsFor(request),
+                        (response, unused) -> GitHubPageBody.of(
+                                CODEC.decode(response.body().mapBytes(bytes -> bytes, () -> new byte[0]), USERS_TYPE)),
+                        100));
     }
 
     private static Set<GitHubPageRequestKind> kindsFor(final GitHubPageRequest request) {

@@ -515,34 +515,6 @@ class GitHubClientTest {
         assertThat(captor.getAllValues().get(1).method()).isEqualTo(HttpMethod.HEAD);
     }
 
-    @Test
-    void builder_shouldThrow_whenDefaultHeadersSetApiVersion() {
-        final GitHubClientConfiguration config = TestClients.configurationBuilder(GITHUB_BASE)
-                .defaultHeaders(HttpHeaders.of("x-github-api-version", "2020-01-01"))
-                .build();
-
-        final Throwable thrown = catchThrowable(() -> DefaultGitHubClient.builder(transport, config, TestClients.auth())
-                .userAgent(TestClients.USER_AGENT));
-
-        assertThat(thrown)
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("defaultHeaders must not set X-GitHub-Api-Version");
-    }
-
-    @Test
-    void builder_shouldThrow_whenDefaultHeadersSetUserAgent() {
-        final GitHubClientConfiguration config = TestClients.configurationBuilder(GITHUB_BASE)
-                .defaultHeaders(HttpHeaders.of("user-agent", "other/1.0"))
-                .build();
-
-        final Throwable thrown =
-                catchThrowable(() -> DefaultGitHubClient.builder(transport, config, TestClients.auth()));
-
-        assertThat(thrown)
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("defaultHeaders must not set User-Agent");
-    }
-
     @ParameterizedTest
     @ValueSource(
             strings = {

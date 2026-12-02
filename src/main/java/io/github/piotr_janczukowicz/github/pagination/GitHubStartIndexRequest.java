@@ -12,8 +12,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * SCIM-style 1-based index pagination token.
  *
- * <p>The page size is sent as the {@code count} query parameter, not as {@code per_page}, so {@link #explicitPerPage()}
- * is always empty. The following page is not announced by a {@code Link} header: it is derived from the decoded body by
+ * <p>The page size is sent as the {@code count} query parameter, not as {@code per_page}, so {@link #perPage()} is
+ * always empty. The following page is not announced by a {@code Link} header: it is derived from the decoded body by
  * {@link #next(int, Integer)}, so a walk that starts with this token never reads {@code rel="next"}.
  *
  * @param startIndex 1-based index of the first result on this page
@@ -93,7 +93,7 @@ public record GitHubStartIndexRequest(
      * @return empty
      */
     @Override
-    public OptionalInt explicitPerPage() {
+    public OptionalInt perPage() {
         return OptionalInt.empty();
     }
 

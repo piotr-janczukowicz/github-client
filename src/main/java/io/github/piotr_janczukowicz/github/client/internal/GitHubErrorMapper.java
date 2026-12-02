@@ -15,7 +15,7 @@ import org.jspecify.annotations.Nullable;
  * Maps the error responses of GitHub to {@link GitHubApiException}s, see {@link GitHubErrors}. It uses {@code clock},
  * the same clock that stamps the rate-limit quota of the client, and parses error bodies with the default JSON codec.
  */
-public final class GitHubErrorMapper implements HttpErrorMapper {
+final class GitHubErrorMapper implements HttpErrorMapper {
 
     private final Clock clock;
 

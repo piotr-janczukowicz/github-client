@@ -120,7 +120,7 @@ class GitHubResourceApiTest {
         final GitHubPageRequest request = GitHubPageRequest.byPage();
         final GitHubListSpec<Object> spec = GitHubListSpec.pages(JsonTypes.listOf(Object.class));
 
-        api.list(USERS, Map.of(), request, spec);
+        api.pageList(USERS, Map.of(), request, spec);
 
         assertVersionHeader(singleRequest(transport));
     }
@@ -416,7 +416,8 @@ class GitHubResourceApiTest {
     void findText_shouldReturnEmptyText_whenSuccessBodyIsEmpty(final HttpBody body) throws Exception {
         when(transport.execute(any())).thenReturn(HttpResponses.of(HttpStatus.OK.code(), Map.of(), body));
 
-        final Optional<String> text = api.findText(api.get(REPOS_ONE), "application/vnd.github.diff");
+        final Optional<String> text =
+                api.textIfFound(api.get(REPOS_ONE).withHeader(ACCEPT, "application/vnd.github.diff"));
 
         assertThat(text).contains("");
     }
@@ -429,7 +430,8 @@ class GitHubResourceApiTest {
                         Map.of(CONTENT_TYPE, List.of("text/plain; charset=ISO-8859-1")),
                         HttpBody.of("café".getBytes(StandardCharsets.ISO_8859_1))));
 
-        final Optional<String> text = api.findText(api.get(REPOS_ONE), "application/vnd.github.diff");
+        final Optional<String> text =
+                api.textIfFound(api.get(REPOS_ONE).withHeader(ACCEPT, "application/vnd.github.diff"));
 
         assertThat(text).contains("café");
     }
@@ -439,7 +441,8 @@ class GitHubResourceApiTest {
         when(transport.execute(any()))
                 .thenReturn(HttpResponses.of(HttpStatus.NOT_FOUND.code(), Map.of(), HttpBody.absent()));
 
-        final Optional<String> text = api.findText(api.get(REPOS_ONE), "application/vnd.github.diff");
+        final Optional<String> text =
+                api.textIfFound(api.get(REPOS_ONE).withHeader(ACCEPT, "application/vnd.github.diff"));
 
         assertThat(text).isEmpty();
     }
@@ -451,7 +454,7 @@ class GitHubResourceApiTest {
                         HttpStatus.OK.code(), Map.of(), HttpBody.of("diff".getBytes(StandardCharsets.UTF_8))));
 
         final Optional<String> text =
-                api.findText(api.get(REPOS_ONE).withHeader(ACCEPT, "application/vnd.github.patch"));
+                api.textIfFound(api.get(REPOS_ONE).withHeader(ACCEPT, "application/vnd.github.patch"));
 
         final ArgumentCaptor<HttpRequest> captor = ArgumentCaptor.forClass(HttpRequest.class);
         verify(transport).execute(captor.capture());
@@ -466,7 +469,7 @@ class GitHubResourceApiTest {
         when(transport.execute(any()))
                 .thenReturn(HttpResponses.of(HttpStatus.NOT_FOUND.code(), Map.of(), HttpBody.absent()));
 
-        assertThat(api.findText(api.get(REPOS_ONE))).isEmpty();
+        assertThat(api.textIfFound(api.get(REPOS_ONE))).isEmpty();
     }
 
     private static Stream<HttpBody> emptySuccessBodies() {
@@ -623,7 +626,7 @@ class GitHubResourceApiTest {
         final Throwable thrown = catchThrowable(
                 () -> api.pageList(SEARCH_TOPICS, Map.of("q", "ruby"), GitHubPageRequest.byCursor(), spec));
 
-        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("cursor");
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("CURSOR");
     }
 
     @Test
@@ -642,7 +645,7 @@ class GitHubResourceApiTest {
                         Map.of(CONTENT_TYPE, List.of("text/plain; charset=ISO-8859-1")),
                         HttpBody.of("café".getBytes(StandardCharsets.ISO_8859_1))));
 
-        final String text = api.fetchText(api.get(REPOS_ONE));
+        final String text = api.text(api.get(REPOS_ONE));
 
         assertThat(text).isEqualTo("café");
     }
@@ -652,12 +655,12 @@ class GitHubResourceApiTest {
     void fetchText_shouldReturnEmptyText_whenSuccessBodyIsEmpty(final HttpBody body) throws Exception {
         when(transport.execute(any())).thenReturn(HttpResponses.of(HttpStatus.OK.code(), Map.of(), body));
 
-        assertThat(api.fetchText(api.get(REPOS_ONE))).isEmpty();
+        assertThat(api.text(api.get(REPOS_ONE))).isEmpty();
     }
 
     @Test
     void fetchText_shouldThrow_whenCallNull() {
-        final Throwable thrown = catchThrowable(() -> api.fetchText(null));
+        final Throwable thrown = catchThrowable(() -> api.text(null));
 
         assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("call");
     }
