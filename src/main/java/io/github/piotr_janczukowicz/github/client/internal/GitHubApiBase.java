@@ -25,8 +25,7 @@ public record GitHubApiBase(URI uri) {
     public static final String GHES_UPLOADS_PATH = "/api/uploads/";
     public static final String MANAGE_PATH = "/manage/v1/";
 
-    private static final String GHES_GRAPHQL_PATH = "/api/graphql";
-    private static final String GRAPHQL_PATH = "/graphql";
+    private static final String GRAPHQL_PATH = "/api/graphql";
     private static final String GITHUB_API_HOST = "api.github.com";
     private static final String GITHUB_UPLOADS_HOST = "uploads.github.com";
     private static final String DATA_RESIDENCY_API_PREFIX = "api.";
@@ -35,6 +34,17 @@ public record GitHubApiBase(URI uri) {
 
     public GitHubApiBase {
         requireNonNull(uri, "uri");
+    }
+
+    /**
+     * Creates the base of a client.
+     *
+     * @param uri base URI of a client
+     * @return the base
+     * @throws NullPointerException if {@code uri} is {@code null}
+     */
+    public static GitHubApiBase of(final URI uri) {
+        return new GitHubApiBase(uri);
     }
 
     /**
@@ -54,7 +64,7 @@ public record GitHubApiBase(URI uri) {
      * @return the URI, with no trailing slash
      */
     public URI graphqlUri() {
-        return isGhes() ? uri.resolve(GHES_GRAPHQL_PATH) : HttpUris.resolveApiPath(uri, GRAPHQL_PATH, Map.of());
+        return isGhes() ? uri.resolve(GRAPHQL_PATH) : HttpUris.resolveApiPath(uri, "/graphql", Map.of());
     }
 
     /**
@@ -102,17 +112,6 @@ public record GitHubApiBase(URI uri) {
      */
     Optional<URI> consoleUri() {
         return isGhes() ? Optional.of(uri.resolve(MANAGE_PATH)) : Optional.empty();
-    }
-
-    /**
-     * Whether {@code encodedPath} is the GraphQL endpoint of a GitHub Enterprise Server host, which is outside the
-     * base.
-     *
-     * @param encodedPath encoded path of a URL
-     * @return {@code true} for a GitHub Enterprise Server base and the path {@code /api/graphql}
-     */
-    boolean isGhesGraphqlPath(final String encodedPath) {
-        return isGhes() && GHES_GRAPHQL_PATH.equals(encodedPath);
     }
 
     /**

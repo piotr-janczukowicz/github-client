@@ -50,7 +50,7 @@ public final class GitHubTargetChecks {
             throw new IllegalArgumentException(
                     "GitHub Enterprise Server " + ghesVersion + " is not supported; supported versions: " + supported);
         }
-        if (!new GitHubApiBase(baseUri).isGhes()) {
+        if (!GitHubApiBase.of(baseUri).isGhes()) {
             throw new IllegalArgumentException("the base URI of a GHES client must be https://host"
                     + GitHubApiBase.GHES_API_PATH + ", but its path is: " + baseUri.getPath());
         }
@@ -74,7 +74,7 @@ public final class GitHubTargetChecks {
     }
 
     private static void warnIfGhesBase(final @Nullable GitHubFlavor flavor, final URI baseUri) {
-        if (flavor != null && new GitHubApiBase(baseUri).isGhes()) {
+        if (flavor != null && GitHubApiBase.of(baseUri).isGhes()) {
             LOG.atWarn()
                     .setMessage("The flavor is {} but the base URI is a GitHub Enterprise Server API ({}): the flavor,"
                             + " not the host, decides which methods are available")

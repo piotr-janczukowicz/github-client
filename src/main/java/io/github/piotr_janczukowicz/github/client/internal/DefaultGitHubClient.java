@@ -77,7 +77,9 @@ public final class DefaultGitHubClient extends HttpClient implements GitHubClien
 
     @Override
     public Optional<URI> uploadsUri() {
-        return uploadsUri != null ? Optional.of(uploadsUri) : new GitHubApiBase(baseUri()).uploadsUri();
+        return uploadsUri != null
+                ? Optional.of(uploadsUri)
+                : GitHubApiBase.of(baseUri()).uploadsUri();
     }
 
     @Override
@@ -244,7 +246,8 @@ public final class DefaultGitHubClient extends HttpClient implements GitHubClien
         private @Nullable GitHubClient managementView(final GitHubRateLimitTracker tracker) {
             final GitHubFlavor flavor = configuration.flavor().orElse(null);
             final boolean isGhesFlavor = flavor == null || flavor == GitHubFlavor.GHES;
-            final Optional<URI> console = new GitHubApiBase(configuration.baseUri()).consoleUri();
+            final Optional<URI> console =
+                    GitHubApiBase.of(configuration.baseUri()).consoleUri();
             if (!isGhesFlavor || console.isEmpty()) {
                 return null;
             }

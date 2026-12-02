@@ -18,6 +18,7 @@ final class GitHubOriginGuard extends HttpOriginGuard {
     private static final String HTTPS = "https";
 
     private final GitHubApiBase apiBase;
+    private final ParsedUrl graphql;
     private final @Nullable URI uploadsUri;
 
     GitHubOriginGuard(final URI baseUri) {
@@ -32,7 +33,8 @@ final class GitHubOriginGuard extends HttpOriginGuard {
      */
     GitHubOriginGuard(final URI baseUri, final @Nullable URI uploadsUri) {
         super(baseUri);
-        apiBase = new GitHubApiBase(baseUri);
+        apiBase = GitHubApiBase.of(baseUri);
+        this.graphql = ParsedUrl.of(apiBase.graphqlUri());
         this.uploadsUri = uploadsUri;
     }
 
@@ -40,9 +42,13 @@ final class GitHubOriginGuard extends HttpOriginGuard {
     public ParsedUrl requireTarget(final HttpMethod method, final URI uri, final @Nullable ParsedUrl parsed) {
         requireNonNull(method, "method");
         requireNonNull(uri, "uri");
+        if (parsed != null && !hasDotSegments(uri) && isGraphql(method, parsed)) {
+            return parsed;
+        }
         if (method == HttpMethod.POST
                 && parsed != null
-                && (isUploadsOrigin(parsed) || (!hasDotSegments(uri) && isPostTarget(parsed)))) {
+                && (isUploadsOrigin(parsed)
+                        || (!hasDotSegments(uri) && (isGhesApiUploadsPath(parsed) || isConfiguredUploads(parsed))))) {
             return parsed;
         }
         return super.requireTarget(method, uri, parsed);
@@ -51,8 +57,12 @@ final class GitHubOriginGuard extends HttpOriginGuard {
     @Override
     public ParsedUrl requireTarget(final HttpMethod method, final ParsedUrl url) {
         requireNonNull(method, "method");
+        requireNonNull(url, "url");
+        if (isGraphql(method, url)) {
+            return url;
+        }
         if (method == HttpMethod.POST) {
-            return allowPost(url);
+            return allowUploadPost(url);
         }
         return requireApiTarget(url);
     }
@@ -69,9 +79,9 @@ final class GitHubOriginGuard extends HttpOriginGuard {
      * @throws io.github.piotr_janczukowicz.http.client.HttpOriginViolationException if {@code url} is not an allowed
      *     target
      */
-    ParsedUrl allowPost(final ParsedUrl url) {
+    ParsedUrl allowUploadPost(final ParsedUrl url) {
         requireNonNull(url, "url");
-        if (isUploadsOrigin(url) || isPostTarget(url)) {
+        if (isUploadsOrigin(url) || isGhesApiUploadsPath(url) || isConfiguredUploads(url)) {
             return url;
         }
         return requireApiTarget(url);
@@ -98,13 +108,14 @@ final class GitHubOriginGuard extends HttpOriginGuard {
                 && actual.encodedPath().startsWith(configured.encodedPath());
     }
 
-    private boolean isPostTarget(final ParsedUrl actual) {
-        return isGhesPath(actual) || isConfiguredUploads(actual);
+    private boolean isGhesApiUploadsPath(final ParsedUrl actual) {
+        return !isOffOrigin(actual) && apiBase.isGhesUploadsPath(actual.encodedPath());
     }
 
-    private boolean isGhesPath(final ParsedUrl actual) {
-        return !isOffOrigin(actual)
-                && (apiBase.isGhesUploadsPath(actual.encodedPath()) || apiBase.isGhesGraphqlPath(actual.encodedPath()));
+    private boolean isGraphql(final HttpMethod method, final ParsedUrl url) {
+        return method == HttpMethod.POST
+                && !isOffOrigin(url)
+                && graphql.encodedPath().equals(url.encodedPath());
     }
 
     private @Nullable String uploadsHost() {

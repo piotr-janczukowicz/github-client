@@ -66,7 +66,7 @@ class GitHubListSpecTest {
         assertSoftly(softly -> {
             softly.assertThat(spec.allowedKinds()).isEqualTo(GitHubPageRequestKindValidators.PAGE);
             softly.assertThat(spec.isPerPageSent()).isTrue();
-            softly.assertThat(spec.searchDecoder()).isNotNull();
+            softly.assertThat(spec.decoder()).isInstanceOf(GitHubListSpec.SearchDecoder.class);
         });
     }
 
@@ -85,7 +85,7 @@ class GitHubListSpecTest {
 
     @Test
     void pages_shouldNotBeASearchSpec_whenCalled() {
-        assertThat(GitHubListSpec.pages(STRINGS).searchDecoder()).isNull();
+        assertThat(GitHubListSpec.pages(STRINGS).decoder()).isNotInstanceOf(GitHubListSpec.SearchDecoder.class);
     }
 
     @Test
@@ -93,7 +93,7 @@ class GitHubListSpecTest {
         final GitHubListSpec<String> spec =
                 GitHubListSpec.search(String.class, wrapper -> List.of(), wrapper -> 0, wrapper -> false);
 
-        assertThat(spec.withMaxPerPage(30).withoutPerPage().searchDecoder()).isSameAs(spec.searchDecoder());
+        assertThat(spec.withMaxPerPage(30).withoutPerPage().decoder()).isSameAs(spec.decoder());
     }
 
     @Test

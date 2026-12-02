@@ -105,11 +105,10 @@ public final class GitHubPagers {
         requireNonNull(request, "request");
         requireNonNull(spec, "spec");
         spec.requireSupported(request);
-        final GitHubListSpec.SearchDecoder<T> searchDecoder = spec.searchDecoder();
-        if (searchDecoder != null) {
-            return startSearch(executor, pagination, target, request, response -> searchDecoder.decode(response, json));
-        }
         final GitHubListSpec.Decoder<T> decoder = spec.decoder();
+        if (decoder instanceof GitHubListSpec.SearchDecoder<T>(final var search)) {
+            return startSearch(executor, pagination, target, request, response -> search.apply(response, json));
+        }
         final Paging paging = new Paging(spec.isPerPageSent(), spec.maxPerPage());
         final Shape<T> shape = new Shape<>(
                 response -> {

@@ -21,6 +21,7 @@ import io.github.piotr_janczukowicz.util.SetUtils;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
@@ -37,19 +38,16 @@ public final class GitHubListSpec<T> {
 
     private final Set<GitHubPageRequestKind> allowedKinds;
     private final Decoder<T> decoder;
-    private final @Nullable SearchDecoder<T> searchDecoder;
     private final boolean isPerPageSent;
     private final int maxPerPage;
 
     private GitHubListSpec(
             final Set<GitHubPageRequestKind> allowedKinds,
             final Decoder<T> decoder,
-            final @Nullable SearchDecoder<T> searchDecoder,
             final boolean isPerPageSent,
             final int maxPerPage) {
         this.allowedKinds = allowedKinds;
         this.decoder = decoder;
-        this.searchDecoder = searchDecoder;
         this.isPerPageSent = isPerPageSent;
         this.maxPerPage = requireBetween(maxPerPage, 1, PaginationConfiguration.MAX_PER_PAGE, "maxPerPage");
     }
@@ -254,7 +252,7 @@ public final class GitHubListSpec<T> {
         requireNonNull(incompleteResults, "incompleteResults");
         requireNonNull(searchType, "searchType");
         requireNonNull(lexicalFallbackReasons, "lexicalFallbackReasons");
-        final SearchDecoder<T> searchDecoder = (response, json) -> {
+        final SearchDecoder<T> searchDecoder = new SearchDecoder<>((response, json) -> {
             final W wrapper = json.decode(response.requireBodyBytes(), wrapperType);
             return new GitHubSearchEnvelope<>(
                     totalCount.applyAsInt(wrapper),
@@ -262,16 +260,8 @@ public final class GitHubListSpec<T> {
                     ListUtils.orEmpty(items.apply(wrapper)),
                     searchType.apply(wrapper),
                     lexicalFallbackReasons.apply(wrapper));
-        };
-        return new GitHubListSpec<>(
-                GitHubPageRequestKindValidators.PAGE,
-                (response, json) -> {
-                    final GitHubSearchEnvelope<T> envelope = searchDecoder.decode(response, json);
-                    return GitHubPageBody.of(envelope.items(), envelope.totalCount());
-                },
-                searchDecoder,
-                true,
-                PaginationConfiguration.MAX_PER_PAGE);
+        });
+        return of(GitHubPageRequestKindValidators.PAGE, searchDecoder, PaginationConfiguration.MAX_PER_PAGE);
     }
 
     /**
@@ -280,7 +270,7 @@ public final class GitHubListSpec<T> {
      * @return the spec
      */
     public GitHubListSpec<T> withoutPerPage() {
-        return new GitHubListSpec<>(allowedKinds, decoder, searchDecoder, false, maxPerPage);
+        return new GitHubListSpec<>(allowedKinds, decoder, false, maxPerPage);
     }
 
     /**
@@ -292,7 +282,7 @@ public final class GitHubListSpec<T> {
      *     {@code 1..}{@value PaginationConfiguration#MAX_PER_PAGE}
      */
     public GitHubListSpec<T> withMaxPerPage(final int maxPerPage) {
-        return new GitHubListSpec<>(allowedKinds, decoder, searchDecoder, isPerPageSent, maxPerPage);
+        return new GitHubListSpec<>(allowedKinds, decoder, isPerPageSent, maxPerPage);
     }
 
     /**
@@ -333,10 +323,6 @@ public final class GitHubListSpec<T> {
         return decoder;
     }
 
-    @Nullable SearchDecoder<T> searchDecoder() {
-        return searchDecoder;
-    }
-
     boolean isPerPageSent() {
         return isPerPageSent;
     }
@@ -348,11 +334,7 @@ public final class GitHubListSpec<T> {
     static <T> GitHubListSpec<T> of(
             final Set<GitHubPageRequestKind> allowedKinds, final Decoder<T> decoder, final int maxPerPage) {
         return new GitHubListSpec<>(
-                SetUtils.copyOf(allowedKinds, "allowedKinds"),
-                requireNonNull(decoder, "decoder"),
-                null,
-                true,
-                maxPerPage);
+                SetUtils.copyOf(allowedKinds, "allowedKinds"), requireNonNull(decoder, "decoder"), true, maxPerPage);
     }
 
     @FunctionalInterface
@@ -361,9 +343,12 @@ public final class GitHubListSpec<T> {
         GitHubPageBody<T> decode(HttpResponse response, JsonCodec json);
     }
 
-    @FunctionalInterface
-    interface SearchDecoder<T> {
+    record SearchDecoder<T>(BiFunction<HttpResponse, JsonCodec, GitHubSearchEnvelope<T>> search) implements Decoder<T> {
 
-        GitHubSearchEnvelope<T> decode(HttpResponse response, JsonCodec json);
+        @Override
+        public GitHubPageBody<T> decode(final HttpResponse response, final JsonCodec json) {
+            final GitHubSearchEnvelope<T> envelope = search.apply(response, json);
+            return GitHubPageBody.of(envelope.items(), envelope.totalCount());
+        }
     }
 }

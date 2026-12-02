@@ -87,7 +87,7 @@ public final class GitHubCaller extends AbstractHttpCaller {
      * @return the call, to which a body is added before it is sent
      */
     public HttpCall graphql() {
-        return HttpCall.of(HttpMethod.POST, new GitHubApiBase(client.baseUri()).graphqlUri());
+        return HttpCall.of(HttpMethod.POST, GitHubApiBase.of(client.baseUri()).graphqlUri());
     }
 
     /**
