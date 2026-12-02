@@ -18,9 +18,7 @@ import tools.jackson.databind.json.JsonMapper;
  * also accept a number where a string was meant, so a schema change of that kind decodes silently instead of failing.
  * Jackson's own coercions of a JSON string into a number or a boolean, and of a JSON number into a boolean, are also
  * still active; only a fractional number bound to an integer fails, because it would lose its fraction. A record
- * component of a primitive type whose property is missing from the JSON is {@code 0} or {@code false}, because failing
- * on a missing creator property would fail every record with an absent optional field; an explicit JSON {@code null}
- * for a primitive does fail.
+ * component of a primitive type fails the decode when its property is missing or {@code null}.
  *
  * <p>An enum value this library does not know (GitHub adds values over time) decodes as {@code null} instead of failing
  * the whole response, so one new value does not break a page of otherwise valid items. The generated enums reject
