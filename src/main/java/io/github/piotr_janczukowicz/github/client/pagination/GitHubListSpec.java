@@ -7,7 +7,6 @@ import io.github.piotr_janczukowicz.github.pagination.GitHubIssueSearchType;
 import io.github.piotr_janczukowicz.github.pagination.GitHubLexicalFallbackReason;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKind;
-import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKinds;
 import io.github.piotr_janczukowicz.github.pagination.GitHubSearchEnvelope;
 import io.github.piotr_janczukowicz.github.pagination.GitHubStartIndexRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubTaskCounts;
@@ -61,7 +60,7 @@ public final class GitHubListSpec<T> {
      * @throws NullPointerException if {@code type} is {@code null}
      */
     public static <T> GitHubListSpec<T> pages(final JsonType<List<T>> type) {
-        return array(GitHubPageRequestKinds.PAGE, type);
+        return array(Set.of(GitHubPageRequestKind.PAGE), type);
     }
 
     /**
@@ -91,7 +90,7 @@ public final class GitHubListSpec<T> {
      * @throws NullPointerException if {@code type} is {@code null}
      */
     public static <T> GitHubListSpec<T> since(final JsonType<List<T>> type) {
-        return array(GitHubPageRequestKinds.SINCE, type);
+        return array(Set.of(GitHubPageRequestKind.SINCE), type);
     }
 
     /**
@@ -170,7 +169,7 @@ public final class GitHubListSpec<T> {
             final Function<W, @Nullable List<T>> items,
             final Function<W, @Nullable Integer> totalResults) {
         requireNonNull(totalResults, "totalResults");
-        return wrapped(GitHubPageRequestKinds.START_INDEX, wrapperType, items, totalResults)
+        return wrapped(Set.of(GitHubPageRequestKind.START_INDEX), wrapperType, items, totalResults)
                 .withoutPerPage();
     }
 
@@ -261,7 +260,7 @@ public final class GitHubListSpec<T> {
                     searchType.apply(wrapper),
                     lexicalFallbackReasons.apply(wrapper));
         });
-        return of(GitHubPageRequestKinds.PAGE, searchDecoder, PaginationConfiguration.MAX_PER_PAGE);
+        return of(Set.of(GitHubPageRequestKind.PAGE), searchDecoder, PaginationConfiguration.MAX_PER_PAGE);
     }
 
     /**

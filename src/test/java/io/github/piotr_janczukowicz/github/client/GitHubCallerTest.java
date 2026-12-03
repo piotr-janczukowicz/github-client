@@ -35,7 +35,7 @@ import io.github.piotr_janczukowicz.github.client.pagination.GitHubListSpec;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPage;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageNumberRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequest;
-import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKinds;
+import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKind;
 import io.github.piotr_janczukowicz.http.HttpBody;
 import io.github.piotr_janczukowicz.http.HttpHeaders;
 import io.github.piotr_janczukowicz.http.HttpMethod;
@@ -58,6 +58,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -462,7 +463,7 @@ class GitHubCallerTest {
         caller.send(caller.pageParameters(
                 api.get(COMMITS).withQuery(Map.of("sha", "main")),
                 GitHubPageNumberRequest.of(2, 10),
-                GitHubPageRequestKinds.PAGE));
+                Set.of(GitHubPageRequestKind.PAGE)));
 
         final String uri = singleRequest(transport).uri().toString();
         assertThat(uri).contains("sha=main").contains("page=2").contains("per_page=10");
@@ -470,8 +471,8 @@ class GitHubCallerTest {
 
     @Test
     void pageParameters_shouldThrow_whenKindNotAllowed() {
-        final Throwable thrown = catchThrowable(() ->
-                caller.pageParameters(api.get(COMMITS), GitHubPageRequest.byCursor(), GitHubPageRequestKinds.PAGE));
+        final Throwable thrown = catchThrowable(() -> caller.pageParameters(
+                api.get(COMMITS), GitHubPageRequest.byCursor(), Set.of(GitHubPageRequestKind.PAGE)));
 
         assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("CURSOR");
     }
@@ -798,7 +799,7 @@ class GitHubCallerTest {
         caller.send(caller.pageParameters(
                 api.get(COMMITS).withQueryValues(Map.of("empty", List.of(), "sha", List.of("main"))),
                 GitHubPageNumberRequest.of(1, 10),
-                GitHubPageRequestKinds.PAGE));
+                Set.of(GitHubPageRequestKind.PAGE)));
 
         assertThat(singleRequest(transport).uri().toString())
                 .contains("sha=main")

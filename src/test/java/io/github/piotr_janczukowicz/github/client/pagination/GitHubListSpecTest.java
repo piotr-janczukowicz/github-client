@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequest;
-import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKinds;
+import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKind;
 import io.github.piotr_janczukowicz.github.pagination.GitHubSinceRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubTaskCounts;
 import io.github.piotr_janczukowicz.http.HttpResponse;
@@ -19,6 +19,7 @@ import io.github.piotr_janczukowicz.pagination.PaginationConfiguration;
 import io.github.piotr_janczukowicz.test.http.HttpResponses;
 import io.github.piotr_janczukowicz.testsupport.UnitTest;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -35,7 +36,7 @@ class GitHubListSpecTest {
         final GitHubListSpec<String> spec = GitHubListSpec.pages(STRINGS);
 
         assertSoftly(softly -> {
-            softly.assertThat(spec.allowedKinds()).isEqualTo(GitHubPageRequestKinds.PAGE);
+            softly.assertThat(spec.allowedKinds()).isEqualTo(Set.of(GitHubPageRequestKind.PAGE));
             softly.assertThat(spec.isPerPageSent()).isTrue();
             softly.assertThat(spec.maxPerPage()).isEqualTo(PaginationConfiguration.MAX_PER_PAGE);
         });
@@ -43,17 +44,17 @@ class GitHubListSpecTest {
 
     @Test
     void array_shouldAllowPageOrCursorKinds_whenCalled() {
-        assertThat(GitHubListSpec.array(GitHubPageRequestKinds.PAGE_OR_CURSOR, STRINGS)
+        assertThat(GitHubListSpec.array(Set.of(GitHubPageRequestKind.PAGE, GitHubPageRequestKind.CURSOR), STRINGS)
                         .allowedKinds())
-                .isEqualTo(GitHubPageRequestKinds.PAGE_OR_CURSOR);
+                .isEqualTo(Set.of(GitHubPageRequestKind.PAGE, GitHubPageRequestKind.CURSOR));
     }
 
     @Test
     void cursor_shouldAllowCursorKind_whenCalled() {
-        final GitHubListSpec<String> spec = GitHubListSpec.array(GitHubPageRequestKinds.CURSOR, STRINGS);
+        final GitHubListSpec<String> spec = GitHubListSpec.array(Set.of(GitHubPageRequestKind.CURSOR), STRINGS);
 
         assertSoftly(softly -> {
-            softly.assertThat(spec.allowedKinds()).isEqualTo(GitHubPageRequestKinds.CURSOR);
+            softly.assertThat(spec.allowedKinds()).isEqualTo(Set.of(GitHubPageRequestKind.CURSOR));
             softly.assertThat(spec.isPerPageSent()).isTrue();
         });
     }
@@ -64,7 +65,7 @@ class GitHubListSpecTest {
                 GitHubListSpec.search(String.class, wrapper -> List.of(), wrapper -> 0, wrapper -> false);
 
         assertSoftly(softly -> {
-            softly.assertThat(spec.allowedKinds()).isEqualTo(GitHubPageRequestKinds.PAGE);
+            softly.assertThat(spec.allowedKinds()).isEqualTo(Set.of(GitHubPageRequestKind.PAGE));
             softly.assertThat(spec.isPerPageSent()).isTrue();
             softly.assertThat(spec.decoder()).isInstanceOf(GitHubListSpec.SearchDecoder.class);
         });
@@ -106,7 +107,7 @@ class GitHubListSpecTest {
 
     @Test
     void withoutPerPage_shouldOmitPerPage_whenCalled() {
-        assertThat(GitHubListSpec.array(GitHubPageRequestKinds.CURSOR, STRINGS)
+        assertThat(GitHubListSpec.array(Set.of(GitHubPageRequestKind.CURSOR), STRINGS)
                         .withoutPerPage()
                         .isPerPageSent())
                 .isFalse();
@@ -121,7 +122,7 @@ class GitHubListSpecTest {
         assertSoftly(softly -> {
             softly.assertThat(spec.maxPerPage()).isEqualTo(PaginationConfiguration.MAX_PER_PAGE);
             softly.assertThat(capped.maxPerPage()).isEqualTo(30);
-            softly.assertThat(capped.allowedKinds()).isEqualTo(GitHubPageRequestKinds.PAGE);
+            softly.assertThat(capped.allowedKinds()).isEqualTo(Set.of(GitHubPageRequestKind.PAGE));
             softly.assertThat(capped.isPerPageSent()).isTrue();
         });
     }
@@ -138,9 +139,9 @@ class GitHubListSpecTest {
 
     @Test
     void deliveryCursor_shouldAllowDeliveryKind_whenCalled() {
-        assertThat(GitHubListSpec.array(GitHubPageRequestKinds.DELIVERY_CURSOR, STRINGS)
+        assertThat(GitHubListSpec.array(Set.of(GitHubPageRequestKind.DELIVERY_CURSOR), STRINGS)
                         .allowedKinds())
-                .isEqualTo(GitHubPageRequestKinds.DELIVERY_CURSOR);
+                .isEqualTo(Set.of(GitHubPageRequestKind.DELIVERY_CURSOR));
     }
 
     @Test
@@ -148,7 +149,7 @@ class GitHubListSpecTest {
         final GitHubListSpec<String> spec = GitHubListSpec.since(STRINGS);
 
         assertSoftly(softly -> {
-            softly.assertThat(spec.allowedKinds()).isEqualTo(GitHubPageRequestKinds.SINCE);
+            softly.assertThat(spec.allowedKinds()).isEqualTo(Set.of(GitHubPageRequestKind.SINCE));
             softly.assertThat(spec.isPerPageSent()).isTrue();
         });
     }
@@ -162,15 +163,15 @@ class GitHubListSpecTest {
     @Test
     void wrapper_shouldThrow_whenItemsNull() {
         final Throwable thrown = catchThrowable(
-                () -> GitHubListSpec.wrapped(GitHubPageRequestKinds.CURSOR, String.class, null, unused -> 1));
+                () -> GitHubListSpec.wrapped(Set.of(GitHubPageRequestKind.CURSOR), String.class, null, unused -> 1));
 
         assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("items");
     }
 
     @Test
     void wrapper_shouldReturnNullTotalCount_whenExtractorReturnsNull() {
-        final GitHubListSpec<String> spec =
-                GitHubListSpec.wrapped(GitHubPageRequestKinds.PAGE, Wrapper.class, Wrapper::items, unused -> null);
+        final GitHubListSpec<String> spec = GitHubListSpec.wrapped(
+                Set.of(GitHubPageRequestKind.PAGE), Wrapper.class, Wrapper::items, unused -> null);
 
         final GitHubPageBody<String> body = decodeWrapper(spec, "{\"items\":[\"a\"],\"total\":3}");
 
@@ -182,8 +183,8 @@ class GitHubListSpecTest {
 
     @Test
     void wrapper_shouldReturnTotalCount_whenExtractorReturnsValue() {
-        final GitHubListSpec<String> spec =
-                GitHubListSpec.wrapped(GitHubPageRequestKinds.PAGE, Wrapper.class, Wrapper::items, Wrapper::total);
+        final GitHubListSpec<String> spec = GitHubListSpec.wrapped(
+                Set.of(GitHubPageRequestKind.PAGE), Wrapper.class, Wrapper::items, Wrapper::total);
 
         final GitHubPageBody<String> body = decodeWrapper(spec, "{\"items\":[\"a\"],\"total\":3}");
 
@@ -196,7 +197,7 @@ class GitHubListSpecTest {
     @Test
     void wrapper_shouldReturnNullTotalCount_whenNoExtractor() {
         final GitHubListSpec<String> spec =
-                GitHubListSpec.wrapped(GitHubPageRequestKinds.PAGE, Wrapper.class, Wrapper::items, null);
+                GitHubListSpec.wrapped(Set.of(GitHubPageRequestKind.PAGE), Wrapper.class, Wrapper::items, null);
 
         assertThat(decodeWrapper(spec, "{\"items\":[\"a\"],\"total\":3}").totalCount())
                 .isNull();
@@ -205,7 +206,7 @@ class GitHubListSpecTest {
     @Test
     void taskWrapper_shouldCarryTaskCountsInsteadOfTotalCount_whenBodyHasThem() {
         final GitHubListSpec<String> spec = GitHubListSpec.wrappedTask(
-                GitHubPageRequestKinds.PAGE,
+                Set.of(GitHubPageRequestKind.PAGE),
                 Wrapper.class,
                 Wrapper::items,
                 wrapper -> new GitHubTaskCounts(wrapper.total(), 7));
@@ -222,7 +223,10 @@ class GitHubListSpecTest {
     @Test
     void taskWrapper_shouldReturnNoItems_whenExtractorReturnsNull() {
         final GitHubListSpec<String> spec = GitHubListSpec.wrappedTask(
-                GitHubPageRequestKinds.PAGE, Wrapper.class, unused -> null, unused -> new GitHubTaskCounts(null, null));
+                Set.of(GitHubPageRequestKind.PAGE),
+                Wrapper.class,
+                unused -> null,
+                unused -> new GitHubTaskCounts(null, null));
 
         final GitHubPageBody<String> body = decodeWrapper(spec, "{\"items\":[\"a\"]}");
 
@@ -232,9 +236,9 @@ class GitHubListSpecTest {
     @Test
     void taskWrapper_shouldThrow_whenAnArgumentIsNull() {
         final Throwable noItems = catchThrowable(() -> GitHubListSpec.wrappedTask(
-                GitHubPageRequestKinds.PAGE, Wrapper.class, null, unused -> new GitHubTaskCounts(1, 1)));
-        final Throwable noCounts = catchThrowable(
-                () -> GitHubListSpec.wrappedTask(GitHubPageRequestKinds.PAGE, Wrapper.class, Wrapper::items, null));
+                Set.of(GitHubPageRequestKind.PAGE), Wrapper.class, null, unused -> new GitHubTaskCounts(1, 1)));
+        final Throwable noCounts = catchThrowable(() ->
+                GitHubListSpec.wrappedTask(Set.of(GitHubPageRequestKind.PAGE), Wrapper.class, Wrapper::items, null));
 
         assertThat(noItems).isInstanceOf(NullPointerException.class).hasMessageContaining("items");
         assertThat(noCounts).isInstanceOf(NullPointerException.class).hasMessageContaining("taskCounts");
@@ -242,16 +246,16 @@ class GitHubListSpecTest {
 
     @Test
     void wrapper_shouldSetMaxPerPage_whenOverloadGiven() {
-        final GitHubListSpec<String> spec =
-                GitHubListSpec.wrapped(GitHubPageRequestKinds.PAGE, Wrapper.class, Wrapper::items, Wrapper::total, 30);
+        final GitHubListSpec<String> spec = GitHubListSpec.wrapped(
+                Set.of(GitHubPageRequestKind.PAGE), Wrapper.class, Wrapper::items, Wrapper::total, 30);
 
         assertThat(spec.maxPerPage()).isEqualTo(30);
     }
 
     @Test
     void wrapper_shouldUseDefaultMaxPerPage_whenOverloadOmitted() {
-        final GitHubListSpec<String> spec =
-                GitHubListSpec.wrapped(GitHubPageRequestKinds.PAGE, Wrapper.class, Wrapper::items, Wrapper::total);
+        final GitHubListSpec<String> spec = GitHubListSpec.wrapped(
+                Set.of(GitHubPageRequestKind.PAGE), Wrapper.class, Wrapper::items, Wrapper::total);
 
         assertThat(spec.maxPerPage()).isEqualTo(PaginationConfiguration.MAX_PER_PAGE);
     }
@@ -330,7 +334,7 @@ class GitHubListSpecTest {
                 GitHubListSpec.wrappedStartIndex(Wrapper.class, Wrapper::items, Wrapper::total);
 
         assertSoftly(softly -> {
-            softly.assertThat(spec.allowedKinds()).isEqualTo(GitHubPageRequestKinds.START_INDEX);
+            softly.assertThat(spec.allowedKinds()).isEqualTo(Set.of(GitHubPageRequestKind.START_INDEX));
             softly.assertThat(spec.isPerPageSent()).isFalse();
             softly.assertThat(spec.maxPerPage()).isEqualTo(PaginationConfiguration.MAX_PER_PAGE);
         });
@@ -365,8 +369,8 @@ class GitHubListSpecTest {
 
     @Test
     void wrapper_shouldReturnAnEmptyList_whenTheItemsAreNull() {
-        final GitHubListSpec<String> spec =
-                GitHubListSpec.wrapped(GitHubPageRequestKinds.PAGE, Wrapper.class, Wrapper::items, Wrapper::total);
+        final GitHubListSpec<String> spec = GitHubListSpec.wrapped(
+                Set.of(GitHubPageRequestKind.PAGE), Wrapper.class, Wrapper::items, Wrapper::total);
 
         final GitHubPageBody<String> body = decodeWrapper(spec, "{\"items\":null,\"total\":3}");
 

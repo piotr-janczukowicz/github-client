@@ -26,7 +26,6 @@ import io.github.piotr_janczukowicz.github.pagination.GitHubPage;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageNumberRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKind;
-import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKinds;
 import io.github.piotr_janczukowicz.github.pagination.GitHubSearchEnvelope;
 import io.github.piotr_janczukowicz.github.pagination.GitHubSinceRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubStartIndexRequest;
@@ -860,7 +859,9 @@ class GitHubPagerWalkTest {
                     new GitHubPageTarget("/users", Map.of(), HttpHeaders.empty()),
                     GitHubPageRequest.byCursor(),
                     GitHubListSpec.<TestUser>of(
-                            GitHubPageRequestKinds.PAGE, (response, unused) -> GitHubPageBody.of(List.of()), 100)));
+                            Set.of(GitHubPageRequestKind.PAGE),
+                            (response, unused) -> GitHubPageBody.of(List.of()),
+                            100)));
         }
 
         assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("CURSOR");
@@ -1047,7 +1048,7 @@ class GitHubPagerWalkTest {
                     new GitHubPageTarget("/users", Map.of(), HttpHeaders.empty()),
                     GitHubPageRequest.byPage(),
                     GitHubListSpec.<TestUser>of(
-                                    GitHubPageRequestKinds.PAGE,
+                                    Set.of(GitHubPageRequestKind.PAGE),
                                     (response, unused) -> GitHubPageBody.of(List.of()),
                                     100)
                             .withoutPerPage());
@@ -1687,7 +1688,7 @@ class GitHubPagerWalkTest {
                 new GitHubPageTarget("/repos", Map.of(), HttpHeaders.empty()),
                 request,
                 GitHubListSpec.wrapped(
-                        GitHubPageRequestKinds.PAGE, NamesPage.class, NamesPage::names, NamesPage::totalCount));
+                        Set.of(GitHubPageRequestKind.PAGE), NamesPage.class, NamesPage::names, NamesPage::totalCount));
     }
 
     private GitHubClient ghesClient() {
@@ -1736,7 +1737,7 @@ class GitHubPagerWalkTest {
 
     private static GitHubListSpec<String> namesSpec() {
         return GitHubListSpec.wrapped(
-                GitHubPageRequestKinds.PAGE, NamesPage.class, NamesPage::names, NamesPage::totalCount);
+                Set.of(GitHubPageRequestKind.PAGE), NamesPage.class, NamesPage::names, NamesPage::totalCount);
     }
 
     private static GitHubListSpec<String> scimNamesSpec() {
@@ -1786,14 +1787,14 @@ class GitHubPagerWalkTest {
 
     private static Set<GitHubPageRequestKind> kindsFor(final GitHubPageRequest request) {
         if (request == null) {
-            return GitHubPageRequestKinds.PAGE;
+            return Set.of(GitHubPageRequestKind.PAGE);
         }
         return switch (GitHubPageRequestKind.of(request)) {
-            case NONE, PAGE -> GitHubPageRequestKinds.PAGE;
-            case SINCE -> GitHubPageRequestKinds.SINCE;
-            case CURSOR -> GitHubPageRequestKinds.CURSOR;
-            case DELIVERY_CURSOR -> GitHubPageRequestKinds.DELIVERY_CURSOR;
-            case START_INDEX -> GitHubPageRequestKinds.START_INDEX;
+            case NONE, PAGE -> Set.of(GitHubPageRequestKind.PAGE);
+            case SINCE -> Set.of(GitHubPageRequestKind.SINCE);
+            case CURSOR -> Set.of(GitHubPageRequestKind.CURSOR);
+            case DELIVERY_CURSOR -> Set.of(GitHubPageRequestKind.DELIVERY_CURSOR);
+            case START_INDEX -> Set.of(GitHubPageRequestKind.START_INDEX);
         };
     }
 

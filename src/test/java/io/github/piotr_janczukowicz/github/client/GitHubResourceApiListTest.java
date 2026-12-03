@@ -13,7 +13,7 @@ import io.github.piotr_janczukowicz.github.client.pagination.GitHubListSpec;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPage;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageNumberRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequest;
-import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKinds;
+import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKind;
 import io.github.piotr_janczukowicz.http.HttpBody;
 import io.github.piotr_janczukowicz.http.HttpRequest;
 import io.github.piotr_janczukowicz.http.HttpResponse;
@@ -33,6 +33,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -143,7 +144,7 @@ class GitHubResourceApiListTest {
             new PaginationApi(TestClients.caller(client))
                     .listCursors(
                             GitHubPageRequest.byCursor(),
-                            GitHubListSpec.array(GitHubPageRequestKinds.CURSOR, ATTESTATIONS_TYPE)
+                            GitHubListSpec.array(Set.of(GitHubPageRequestKind.CURSOR), ATTESTATIONS_TYPE)
                                     .withoutPerPage()
                                     .withoutPerPage()
                                     .withoutPerPage())
@@ -180,7 +181,7 @@ class GitHubResourceApiListTest {
                     Map.of(),
                     request,
                     GitHubListSpec.wrapped(
-                            GitHubPageRequestKinds.CURSOR,
+                            Set.of(GitHubPageRequestKind.CURSOR),
                             TestAttestations.class,
                             TestAttestations::attestations,
                             unused -> 9));
@@ -191,7 +192,8 @@ class GitHubResourceApiListTest {
                     PathTemplate.of("/attestations"),
                     Map.of(),
                     GitHubPageRequest.byCursor(),
-                    GitHubListSpec.wrapped(GitHubPageRequestKinds.CURSOR, TestAttestations.class, null, unused -> 1));
+                    GitHubListSpec.wrapped(
+                            Set.of(GitHubPageRequestKind.CURSOR), TestAttestations.class, null, unused -> 1));
         }
 
         private GitHubPage<TestAttestation> listWithoutCount() throws IOException {
@@ -200,7 +202,7 @@ class GitHubResourceApiListTest {
                     Map.of(),
                     GitHubPageRequest.byCursor(),
                     GitHubListSpec.wrapped(
-                            GitHubPageRequestKinds.CURSOR,
+                            Set.of(GitHubPageRequestKind.CURSOR),
                             TestAttestations.class,
                             TestAttestations::attestations,
                             null));
@@ -213,7 +215,7 @@ class GitHubResourceApiListTest {
                     Map.of(),
                     request,
                     GitHubListSpec.wrapped(
-                            GitHubPageRequestKinds.PAGE,
+                            Set.of(GitHubPageRequestKind.PAGE),
                             TestAttestations.class,
                             TestAttestations::attestations,
                             unused -> 2));
