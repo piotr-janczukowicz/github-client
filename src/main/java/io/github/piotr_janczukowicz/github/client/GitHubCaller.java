@@ -4,9 +4,6 @@ import static io.github.piotr_janczukowicz.util.ValidationUtils.requireNonNull;
 
 import io.github.piotr_janczukowicz.github.client.internal.GitHubApiBase;
 import io.github.piotr_janczukowicz.github.client.pagination.GitHubListSpec;
-import io.github.piotr_janczukowicz.github.client.pagination.GitHubPageTarget;
-import io.github.piotr_janczukowicz.github.client.pagination.GitHubPagers;
-import io.github.piotr_janczukowicz.github.client.pagination.GitHubSearchPageDecoder;
 import io.github.piotr_janczukowicz.github.json.GitHubJsonCodecs;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPage;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequest;
@@ -62,7 +59,7 @@ public final class GitHubCaller extends AbstractHttpCaller {
      * @throws NullPointerException if {@code client} is {@code null}
      */
     public static GitHubCaller of(final GitHubClient client) {
-        return new GitHubCaller(client, GitHubJsonCodecs.defaults());
+        return new GitHubCaller(requireNonNull(client, "client"), GitHubJsonCodecs.defaults());
     }
 
     /**
@@ -155,7 +152,7 @@ public final class GitHubCaller extends AbstractHttpCaller {
      */
     public HttpCall pageParameters(
             final HttpCall call, final GitHubPageRequest request, final Set<GitHubPageRequestKind> kinds) {
-        return GitHubPagers.withPageParameters(call, request, kinds, client.pagination());
+        return GitHubListSpec.pageParameters(call, request, kinds, client.pagination());
     }
 
     /**
@@ -169,13 +166,13 @@ public final class GitHubCaller extends AbstractHttpCaller {
      * @throws IOException if the transport fails
      * @throws NullPointerException if an argument is {@code null}
      * @throws IllegalArgumentException if {@code call} has no API path (checked first), is not a GET or has a body;
-     *     otherwise if {@code request} kind is not allowed (enforced by the pager)
+     *     otherwise if {@code request} kind is not allowed
      */
     public <T> GitHubPage<T> list(final HttpCall call, final GitHubPageRequest request, final GitHubListSpec<T> spec)
             throws IOException {
         requireNonNull(request, "request");
         requireNonNull(spec, "spec");
-        return GitHubPagers.start(client, jsonCodec, client.pagination(), targetOf(call), request, spec);
+        return spec.firstPage(client, jsonCodec, client.pagination(), call, request);
     }
 
     /**
@@ -192,7 +189,7 @@ public final class GitHubCaller extends AbstractHttpCaller {
      * @throws IOException if the transport fails
      * @throws NullPointerException if an argument is {@code null}
      * @throws IllegalArgumentException if {@code call} has no API path (checked first), is not a GET or has a body;
-     *     otherwise if {@code request} kind is not allowed (enforced by the pager)
+     *     otherwise if {@code request} kind is not allowed
      */
     public <R, T> GitHubPage<T> search(
             final HttpCall call,
@@ -203,8 +200,7 @@ public final class GitHubCaller extends AbstractHttpCaller {
         requireNonNull(request, "request");
         requireNonNull(type, "type");
         requireNonNull(envelope, "envelope");
-        final GitHubSearchPageDecoder<T> decoder = response -> envelope.apply(decode(response, type));
-        return GitHubPagers.startSearch(client, client.pagination(), targetOf(call), request, decoder);
+        return list(call, request, GitHubListSpec.search(type, envelope));
     }
 
     /**
@@ -254,18 +250,5 @@ public final class GitHubCaller extends AbstractHttpCaller {
             return "up to " + until;
         }
         return until.isEmpty() ? "from " + since : "from " + since + " up to " + until;
-    }
-
-    // The pager sends a plain GET of the path, query and headers, so a call that asks for anything else is refused
-    // instead of being sent as a different request.
-    private static GitHubPageTarget targetOf(final HttpCall call) {
-        final String path = call.requirePath();
-        if (call.method() != HttpMethod.GET) {
-            throw new IllegalArgumentException("a list or search call must be a GET, not " + call.method());
-        }
-        if (!call.body().isAbsent()) {
-            throw new IllegalArgumentException("a list or search call must not have a body");
-        }
-        return new GitHubPageTarget(path, call.query(), call.headers());
     }
 }
