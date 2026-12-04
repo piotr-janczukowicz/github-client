@@ -3,6 +3,7 @@ package io.github.piotr_janczukowicz.github.client.app;
 import static io.github.piotr_janczukowicz.util.ConcurrencyUtils.toInterruptedIo;
 import static io.github.piotr_janczukowicz.util.ValidationUtils.requireNonNull;
 
+import io.github.piotr_janczukowicz.github.client.exception.GitHubInstallationTokenUnavailableException;
 import java.io.InterruptedIOException;
 import java.io.UncheckedIOException;
 import java.time.Clock;

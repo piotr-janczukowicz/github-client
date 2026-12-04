@@ -2,8 +2,10 @@ package io.github.piotr_janczukowicz.github.client;
 
 import io.github.piotr_janczukowicz.github.client.internal.ClientStacks;
 import io.github.piotr_janczukowicz.github.client.internal.DefaultGitHubClient;
+import io.github.piotr_janczukowicz.github.client.ratelimit.GitHubRateLimitDetector;
 import io.github.piotr_janczukowicz.github.client.ratelimit.GitHubRateLimitListener;
 import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProvider;
+import io.github.piotr_janczukowicz.http.client.internal.RetryingTransports;
 import io.github.piotr_janczukowicz.http.transport.HttpTransport;
 import io.github.piotr_janczukowicz.http.transport.RateLimitEvent;
 import io.github.piotr_janczukowicz.http.transport.RetryConfiguration;
@@ -63,7 +65,8 @@ final class RateLimitStack implements AutoCloseable {
                 pause == null ? TestRetryingTransports.recordingAndAdvancing(sleeps, clock) : pause;
         this.transport = random == null
                 ? ClientStacks.retrying(delegate, retry, waits::sleep, clock)
-                : ClientStacks.retrying(delegate, retry, waits::sleep, clock, random);
+                : RetryingTransports.create(
+                        delegate, retry, GitHubRateLimitDetector.INSTANCE, waits::sleep, clock, random);
         this.client = DefaultGitHubClient.builder(
                         transport,
                         TestClients.configurationBuilder(TestClients.GITHUB_BASE)

@@ -14,13 +14,11 @@ import io.github.piotr_janczukowicz.github.client.GitHubSsoHeaders;
 import io.github.piotr_janczukowicz.github.client.ratelimit.GitHubRateLimitSnapshot;
 import io.github.piotr_janczukowicz.http.HttpHeaders;
 import io.github.piotr_janczukowicz.http.HttpUserAgents;
-import io.github.piotr_janczukowicz.http.client.HttpCallObserver;
 import io.github.piotr_janczukowicz.http.client.HttpClient;
-import io.github.piotr_janczukowicz.http.client.HttpClientConfiguration;
 import io.github.piotr_janczukowicz.http.client.HttpOriginGuard;
-import io.github.piotr_janczukowicz.http.client.RedirectPolicy;
 import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProvider;
 import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProviders;
+import io.github.piotr_janczukowicz.http.client.internal.ClientBuilds;
 import io.github.piotr_janczukowicz.http.transport.HttpTransport;
 import io.github.piotr_janczukowicz.http.uri.HttpUris;
 import io.github.piotr_janczukowicz.pagination.PaginationConfiguration;
@@ -30,12 +28,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 public final class DefaultGitHubClient extends HttpClient implements GitHubClient {
-
-    private static final Logger LOG = LoggerFactory.getLogger(DefaultGitHubClient.class);
 
     private static final String USER_AGENT_PARAMETER = "userAgent";
 
@@ -183,41 +177,7 @@ public final class DefaultGitHubClient extends HttpClient implements GitHubClien
          *     configuration does not allow insecure http
          */
         public DefaultGitHubClient build() {
-            try {
-                requireBuildable();
-                final GitHubRateLimitTracker tracker =
-                        new GitHubRateLimitTracker(configuration.rateLimitListener(), clock);
-                final GitHubFlavor flavor = configuration.flavor().orElse(null);
-                final GhesVersion ghesVersion = configuration.ghesVersion().orElse(null);
-                final URI uploadsUri = configuration.uploadsUri().orElse(null);
-                LOG.atDebug()
-                        .setMessage("Building a GitHub client for {}: flavor {}, GHES version {}, API version {}")
-                        .addArgument(() -> HttpUris.describeSafe(configuration.baseUri()))
-                        .addArgument(flavor)
-                        .addArgument(ghesVersion)
-                        .addArgument(API_VERSION)
-                        .log();
-                return new DefaultGitHubClient(
-                        httpBuilder(
-                                tracker,
-                                configuration.baseUri(),
-                                new GitHubOriginGuard(configuration.baseUri(), uploadsUri),
-                                auth),
-                        configuration.pagination(),
-                        tracker,
-                        flavor,
-                        ghesVersion,
-                        managementView(tracker),
-                        uploadsUri);
-            } catch (final RuntimeException failed) {
-                LOG.atDebug()
-                        .setMessage("Building the GitHub client failed with {}: {}; the transport is closed")
-                        .addArgument(failed.getClass().getName())
-                        .addArgument(failed.getMessage())
-                        .log();
-                transport.close();
-                throw failed;
-            }
+            return ClientBuilds.build(transport, "GitHub", configuration.baseUri(), this::construct);
         }
 
         /**
@@ -231,6 +191,24 @@ public final class DefaultGitHubClient extends HttpClient implements GitHubClien
         public Builder clock(final Clock clock) {
             this.clock = requireNonNull(clock, "clock");
             return this;
+        }
+
+        private DefaultGitHubClient construct() {
+            requireBuildable();
+            final GitHubRateLimitTracker tracker = new GitHubRateLimitTracker(configuration.rateLimitListener(), clock);
+            final URI uploadsUri = configuration.uploadsUri().orElse(null);
+            return new DefaultGitHubClient(
+                    httpBuilder(
+                            tracker,
+                            configuration.baseUri(),
+                            new GitHubOriginGuard(configuration.baseUri(), uploadsUri),
+                            auth),
+                    configuration.pagination(),
+                    tracker,
+                    configuration.flavor().orElse(null),
+                    configuration.ghesVersion().orElse(null),
+                    managementView(tracker),
+                    uploadsUri);
         }
 
         private void requireBuildable() {
@@ -267,19 +245,15 @@ public final class DefaultGitHubClient extends HttpClient implements GitHubClien
                 final URI baseUri,
                 final HttpOriginGuard originGuard,
                 final AuthenticationProvider authentication) {
-            final HttpClientConfiguration httpConfig =
-                    new HttpClientConfiguration(baseUri, githubHeaders(configuration.defaultHeaders(), userAgent));
-            final HttpClient.Builder http = HttpClient.builder(transport, httpConfig)
-                    .originGuard(originGuard)
-                    .redirectPolicy(RedirectPolicy.defaults())
-                    .errorMapper(new GitHubErrorMapper(clock))
-                    .auth(authentication)
-                    .responseHeadersObserver(responseHeadersObserver(tracker));
-            final HttpCallObserver callObserver = configuration.callObserver();
-            if (callObserver != null) {
-                http.callObserver(callObserver);
-            }
-            return http;
+            return ClientBuilds.http(
+                    transport,
+                    baseUri,
+                    githubHeaders(configuration.defaultHeaders(), userAgent),
+                    originGuard,
+                    new GitHubErrorMapper(clock),
+                    authentication,
+                    responseHeadersObserver(tracker),
+                    configuration.callObserver());
         }
 
         private static Consumer<HttpHeaders> responseHeadersObserver(final GitHubRateLimitTracker tracker) {

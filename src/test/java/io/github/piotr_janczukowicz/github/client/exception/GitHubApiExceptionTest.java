@@ -34,14 +34,11 @@ class GitHubApiExceptionTest {
     }
 
     @Test
-    void constructor_shouldIgnoreBlankOptionalFields_whenCalled() {
+    void constructor_shouldIgnoreEmptyBody_whenCalled() {
         final GitHubApiException exception =
-                new GitHubApiException(500, "Server Error", "  ", "", HttpHeaders.empty(), null, null);
+                new GitHubApiException(500, "Server Error", null, "", HttpHeaders.empty(), null, null);
 
-        assertSoftly(softly -> {
-            softly.assertThat(exception.documentationUrl()).isEmpty();
-            softly.assertThat(exception.body()).isEmpty();
-        });
+        assertThat(exception.body()).isEmpty();
     }
 
     @Test
@@ -108,15 +105,11 @@ class GitHubApiExceptionTest {
     }
 
     @Test
-    void constructor_shouldUseEmptyHeaders_whenHeadersNull() {
-        final GitHubApiException exception = new GitHubApiException(500, "Server Error", null, null, null, null, null);
+    void constructor_shouldThrowNullPointerException_whenHeadersNull() {
+        final Throwable thrown =
+                catchThrowable(() -> new GitHubApiException(500, "Server Error", null, null, null, null, null));
 
-        assertSoftly(softly -> {
-            softly.assertThat(exception.headers()).isEqualTo(HttpHeaders.empty());
-            softly.assertThat(exception.requestId()).isEmpty();
-            softly.assertThat(exception.method()).isEmpty();
-            softly.assertThat(exception.uri()).isEmpty();
-        });
+        assertThat(thrown).isInstanceOf(NullPointerException.class);
     }
 
     @Test

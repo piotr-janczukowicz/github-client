@@ -7,6 +7,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.piotr_janczukowicz.github.client.exception.GitHubInstallationTokenUnavailableException;
 import io.github.piotr_janczukowicz.testsupport.MutableClock;
 import io.github.piotr_janczukowicz.testsupport.UnitTest;
 import java.time.Duration;

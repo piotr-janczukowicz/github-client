@@ -224,7 +224,6 @@ class GitHubClientsTest {
                 TestClients.auth(),
                 " ",
                 GitHubClientConfiguration.defaults(),
-                TestGitHubClients.TEST_MUTATION_INTERVAL,
                 GitHubClientsTest::retryingOver));
 
         assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("userAgent");
@@ -232,7 +231,7 @@ class GitHubClientsTest {
     }
 
     @Test
-    void assemble_shouldCloseTransport_whenMutationIntervalRejected() {
+    void assemble_shouldCloseTransport_whenTheRetryLayerRefuses() {
         final HttpTransport transport = HttpTransportMocks.mock();
 
         final Throwable thrown = catchThrowable(() -> ClientStacks.assemble(
@@ -240,10 +239,11 @@ class GitHubClientsTest {
                 TestClients.auth(),
                 TestClients.USER_AGENT,
                 GitHubClientConfiguration.defaults(),
-                Duration.ofSeconds(-1),
-                GitHubClientsTest::retryingOver));
+                (delegate, retry, detector) -> {
+                    throw new IllegalStateException("refused");
+                }));
 
-        assertThat(thrown).isInstanceOf(IllegalArgumentException.class);
+        assertThat(thrown).isInstanceOf(IllegalStateException.class).hasMessage("refused");
         verify(transport).close();
     }
 
@@ -254,12 +254,7 @@ class GitHubClientsTest {
                 .baseUri(URI.create("http://ghe.example.test/api/v3/"))
                 .build();
         final DefaultGitHubClient.Builder builder = ClientStacks.assemble(
-                transport,
-                TestClients.auth(),
-                TestClients.USER_AGENT,
-                plain,
-                TestGitHubClients.TEST_MUTATION_INTERVAL,
-                GitHubClientsTest::retryingOver);
+                transport, TestClients.auth(), TestClients.USER_AGENT, plain, GitHubClientsTest::retryingOver);
 
         final Throwable thrown = catchThrowable(builder::build);
 

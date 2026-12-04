@@ -17,24 +17,24 @@ import io.github.piotr_janczukowicz.github.json.GitHubJsonCodecs;
 import io.github.piotr_janczukowicz.http.HttpErrorBodies;
 import io.github.piotr_janczukowicz.http.HttpMethod;
 import io.github.piotr_janczukowicz.http.HttpResponse;
+import io.github.piotr_janczukowicz.http.client.internal.ErrorBodyReader;
+import io.github.piotr_janczukowicz.http.client.internal.ErrorBodyReader.ErrorBody;
 import io.github.piotr_janczukowicz.json.JsonCodec;
 import io.github.piotr_janczukowicz.util.ListUtils;
 import java.net.URI;
-import java.nio.charset.Charset;
 import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 final class GitHubErrors {
 
-    static final int MAX_JSON_BYTES = 1_048_576;
-
-    private static final Logger LOG = LoggerFactory.getLogger(GitHubErrors.class);
-
     private static final JsonCodec CODEC = GitHubJsonCodecs.defaults();
+
+    private static final int UNAUTHORIZED = 401;
+    private static final int FORBIDDEN = 403;
+    private static final int NOT_FOUND = 404;
+    private static final int UNPROCESSABLE = 422;
 
     private GitHubErrors() {
         throw new UnsupportedOperationException("Utility class");
@@ -47,9 +47,11 @@ final class GitHubErrors {
         requireNonNull(requestUri, "requestUri");
         requireNonNull(clock, "clock");
 
-        final ParsedError parsed = response.mapBody(
-                bytes -> parse(bytes, response.statusCode(), response.charset()), () -> absent(response.statusCode()));
-
+        final ErrorBody<GitHubErrorBody> read = ErrorBodyReader.read(response, CODEC, GitHubErrorBody.class, "GitHub");
+        final GitHubErrorBody body = read.body();
+        final ParsedError parsed = body == null
+                ? new ParsedError(read.fallbackMessage(), null, List.of(), read.rawBody())
+                : fromBody(body, read.fallbackMessage(), read.rawBody());
         final Failure failure = new Failure(response, parsed, method, requestUri);
         final Optional<GitHubRateLimitInfo> rateLimit = GitHubRateLimitInfo.from(response, clock);
         if (rateLimit.isPresent()) {
@@ -57,68 +59,24 @@ final class GitHubErrors {
         }
 
         return switch (response.statusCode()) {
-            case 401 -> failure.unauthorized();
-            case 404 -> failure.notFound();
-            case 403 -> failure.forbidden(ssoUrl(response));
-            case 422 -> failure.invalid();
+            case UNAUTHORIZED -> failure.unauthorized();
+            case NOT_FOUND -> failure.notFound();
+            case FORBIDDEN -> failure.forbidden(ssoUrl(response));
+            case UNPROCESSABLE -> failure.invalid();
             default -> failure.generic();
         };
     }
 
-    /**
-     * Result when the HTTP body is absent.
-     *
-     * @param statusCode HTTP status used for the fallback message
-     * @return parsed error with no raw body and empty errors
-     */
-    static ParsedError absent(final int statusCode) {
-        return new ParsedError(fallbackMessage(statusCode), null, List.of(), null);
-    }
-
-    /**
-     * Decodes {@code bytes} as a GitHub error object. A body larger than {@link #MAX_JSON_BYTES} is not parsed.
-     *
-     * @param bytes response body bytes
-     * @param statusCode HTTP status used for fallback messages
-     * @param charset charset of the response, used for the raw body text (the JSON is always read as UTF-8)
-     * @return parsed error (always includes an errors list, possibly empty)
-     * @throws NullPointerException if an argument is {@code null}
-     */
-    static ParsedError parse(final byte[] bytes, final int statusCode, final Charset charset) {
-        requireNonNull(bytes, "bytes");
-        requireNonNull(charset, "charset");
-
-        final String rawBody = HttpErrorBodies.decodeBounded(bytes, charset);
-        // An empty body has nothing to parse, and a huge one is not a GitHub error object (a proxy page, say): parsing
-        // it would only build a large object graph, so both get the status message and the (capped) raw text.
-        if (bytes.length == 0 || bytes.length > MAX_JSON_BYTES) {
-            LOG.atDebug()
-                    .setMessage("HTTP {} error body of {} bytes is not parsed as a GitHub error object")
-                    .addArgument(statusCode)
-                    .addArgument(bytes.length)
-                    .log();
-            return new ParsedError(fallbackMessage(statusCode), null, List.of(), rawBody);
-        }
-        try {
-            final GitHubErrorBody body = CODEC.decode(bytes, GitHubErrorBody.class);
-            return fromBody(body, statusCode, rawBody);
-        } catch (final RuntimeException unused) {
-            // A body that is not a GitHub error object is reported as the status message plus the raw text.
-            LOG.atDebug()
-                    .setMessage("HTTP {} error body of {} bytes is not a GitHub error object ({}); using the status")
-                    .addArgument(statusCode)
-                    .addArgument(bytes.length)
-                    .addArgument(unused.getClass().getName())
-                    .log();
-            return new ParsedError(fallbackMessage(statusCode), null, List.of(), rawBody);
-        }
-    }
-
-    // A JsonCodec never returns null (a JSON null fails with an IllegalStateException), so body is always a value.
-    private static ParsedError fromBody(final GitHubErrorBody body, final int statusCode, final String rawBody) {
-        final String jsonMessage = scrubbed(body.message());
-        final String message = jsonMessage == null || isBlank(jsonMessage) ? fallbackMessage(statusCode) : jsonMessage;
-        return new ParsedError(message, scrubbed(body.documentationUrl()), toValidationErrors(body.errors()), rawBody);
+    private static ParsedError fromBody(
+            final GitHubErrorBody body, final String fallbackMessage, final @Nullable String rawBody) {
+        final String jsonMessage = HttpErrorBodies.scrubbedOrNull(body.message());
+        final String message = jsonMessage == null || isBlank(jsonMessage) ? fallbackMessage : jsonMessage;
+        final String documentationUrl = HttpErrorBodies.scrubbedOrNull(body.documentationUrl());
+        return new ParsedError(
+                message,
+                documentationUrl == null || isBlank(documentationUrl) ? null : documentationUrl,
+                toValidationErrors(body.errors()),
+                rawBody);
     }
 
     private static List<GitHubValidationError> toValidationErrors(final List<GitHubErrorBody.Item> items) {
@@ -127,22 +85,17 @@ final class GitHubErrors {
 
     private static GitHubValidationError toValidationError(final GitHubErrorBody.Item item) {
         return new GitHubValidationError(
-                scrubbed(item.resource()), scrubbed(item.field()), scrubbed(item.code()), scrubbed(item.message()));
-    }
-
-    private static @Nullable String scrubbed(final @Nullable String text) {
-        return text == null ? null : HttpErrorBodies.scrubbed(text);
-    }
-
-    private static String fallbackMessage(final int statusCode) {
-        return "GitHub API request failed with HTTP " + statusCode;
+                HttpErrorBodies.scrubbedOrNull(item.resource()),
+                HttpErrorBodies.scrubbedOrNull(item.field()),
+                HttpErrorBodies.scrubbedOrNull(item.code()),
+                HttpErrorBodies.scrubbedOrNull(item.message()));
     }
 
     private static @Nullable String ssoUrl(final HttpResponse response) {
         return GitHubSsoHeaders.authorizationUrl(response.headers()).orElse(null);
     }
 
-    record ParsedError(
+    private record ParsedError(
             String message,
             @Nullable String documentationUrl,
             List<GitHubValidationError> errors,

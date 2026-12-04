@@ -17,8 +17,6 @@ import java.util.List;
 
 public final class TestGitHubClients {
 
-    public static final Duration TEST_MUTATION_INTERVAL = Duration.ofMillis(1);
-
     private TestGitHubClients() {
         throw new UnsupportedOperationException("Utility class");
     }
@@ -92,25 +90,31 @@ public final class TestGitHubClients {
 
     public static GitHubClient defaultStack(
             final HttpTransport transport, final GitHubClientConfiguration configuration) {
-        return defaultStack(transport, configuration, TEST_MUTATION_INTERVAL);
+        return defaultStack(transport, TestClients.auth(), configuration);
     }
 
     public static GitHubClient defaultStack(
             final HttpTransport transport,
             final GitHubClientConfiguration configuration,
             final Duration mutationInterval) {
-        return defaultStack(transport, TestClients.auth(), configuration, mutationInterval);
+        return defaultStack(
+                transport,
+                copyOf(configuration)
+                        .baseUri(TestHosts.GHES)
+                        .flavor(GitHubFlavor.GHES)
+                        .ghesVersion(new GhesVersion(3, 22))
+                        .mutationInterval(mutationInterval)
+                        .build());
     }
 
     public static GitHubClient defaultStack(final HttpTransport transport, final AuthenticationProvider auth) {
-        return defaultStack(transport, auth, GitHubClientConfiguration.defaults(), TEST_MUTATION_INTERVAL);
+        return defaultStack(transport, auth, GitHubClientConfiguration.defaults());
     }
 
     public static GitHubClient defaultStack(
             final HttpTransport transport,
             final AuthenticationProvider auth,
-            final GitHubClientConfiguration configuration,
-            final Duration mutationInterval) {
+            final GitHubClientConfiguration configuration) {
         final MutableClock clock = new MutableClock(Instant.EPOCH);
         final List<Duration> sleeps = new ArrayList<>();
         return ClientStacks.assemble(
@@ -118,7 +122,6 @@ public final class TestGitHubClients {
                         auth,
                         TestClients.USER_AGENT,
                         configuration,
-                        mutationInterval,
                         (delegate, retry, detector) -> ClientStacks.retrying(
                                 delegate,
                                 retry,

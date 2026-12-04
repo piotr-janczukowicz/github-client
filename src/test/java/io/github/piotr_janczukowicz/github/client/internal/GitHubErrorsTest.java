@@ -22,12 +22,15 @@ import io.github.piotr_janczukowicz.http.HttpHeaders;
 import io.github.piotr_janczukowicz.http.HttpMethod;
 import io.github.piotr_janczukowicz.http.HttpResponse;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
+import io.github.piotr_janczukowicz.http.client.internal.ErrorBodyReader;
 import io.github.piotr_janczukowicz.testsupport.UnitTest;
 import io.github.piotr_janczukowicz.util.FileUtils;
 import java.lang.reflect.Constructor;
 import java.net.URI;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -55,13 +58,12 @@ class GitHubErrorsTest {
     }
 
     @Test
-    void parse_shouldReplaceControlCharactersInTheMessageAndTheItems_whenTheBodyHoldsThem() {
+    void toException_shouldReplaceControlCharactersInTheMessageAndTheItems_whenTheBodyHoldsThem() {
         final String json = "{\"message\":\"Bad\\nWARN forged\\u001b[0m\","
                 + "\"errors\":[{\"resource\":\"Issue\\r\",\"field\":\"ti\\ttle\",\"code\":\"invalid\\n\","
                 + "\"message\":\"no\\u0085pe\"}]}";
 
-        final GitHubErrors.ParsedError parsed =
-                GitHubErrors.parse(json.getBytes(StandardCharsets.UTF_8), 422, StandardCharsets.UTF_8);
+        final Parsed parsed = parsed(json.getBytes(StandardCharsets.UTF_8), 422, StandardCharsets.UTF_8);
 
         assertSoftly(softly -> {
             softly.assertThat(parsed.message()).isEqualTo("Bad WARN forged [0m");
@@ -78,22 +80,20 @@ class GitHubErrorsTest {
     }
 
     @Test
-    void parse_shouldReplaceControlCharactersInTheDocumentationUrl_whenTheBodyHoldsThem() {
+    void toException_shouldReplaceControlCharactersInTheDocumentationUrl_whenTheBodyHoldsThem() {
         final String json = "{\"message\":\"Bad\",\"documentation_url\":\"https://docs.example.test/\\nforged\"}";
 
-        final GitHubErrors.ParsedError parsed =
-                GitHubErrors.parse(json.getBytes(StandardCharsets.UTF_8), 422, StandardCharsets.UTF_8);
+        final Parsed parsed = parsed(json.getBytes(StandardCharsets.UTF_8), 422, StandardCharsets.UTF_8);
 
         assertThat(parsed.documentationUrl()).isEqualTo("https://docs.example.test/ forged");
     }
 
     @Test
-    void parse_shouldReplaceLineSeparatorsAndBidirectionalMarks_whenTheBodyHoldsThem() {
+    void toException_shouldReplaceLineSeparatorsAndBidirectionalMarks_whenTheBodyHoldsThem() {
         final String json = "{\"message\":\"a\u2028b\u202ec\u200bd\ufeffe\","
                 + "\"documentation_url\":\"https://docs.example.test/\u2029x\"}";
 
-        final GitHubErrors.ParsedError parsed =
-                GitHubErrors.parse(json.getBytes(StandardCharsets.UTF_8), 422, StandardCharsets.UTF_8);
+        final Parsed parsed = parsed(json.getBytes(StandardCharsets.UTF_8), 422, StandardCharsets.UTF_8);
 
         assertSoftly(softly -> {
             softly.assertThat(parsed.message()).isEqualTo("a b c d e");
@@ -102,11 +102,19 @@ class GitHubErrorsTest {
     }
 
     @Test
-    void parse_shouldUseTheStatusMessage_whenTheMessageHoldsOnlyControlCharacters() {
+    void toException_shouldIgnoreTheDocumentationUrl_whenItIsBlank() {
+        final String json = "{\"message\":\"Bad\",\"documentation_url\":\"  \"}";
+
+        final Parsed parsed = parsed(json.getBytes(StandardCharsets.UTF_8), 422, StandardCharsets.UTF_8);
+
+        assertThat(parsed.documentationUrl()).isNull();
+    }
+
+    @Test
+    void toException_shouldUseTheStatusMessage_whenTheMessageHoldsOnlyControlCharacters() {
         final String json = "{\"message\":\"\\u0001\\u0002\"}";
 
-        final GitHubErrors.ParsedError parsed =
-                GitHubErrors.parse(json.getBytes(StandardCharsets.UTF_8), 422, StandardCharsets.UTF_8);
+        final Parsed parsed = parsed(json.getBytes(StandardCharsets.UTF_8), 422, StandardCharsets.UTF_8);
 
         assertThat(parsed.message()).isEqualTo("GitHub API request failed with HTTP 422");
     }
@@ -218,6 +226,31 @@ class GitHubErrorsTest {
         assertThat(thrown).hasCauseInstanceOf(UnsupportedOperationException.class);
     }
 
+    private record Parsed(
+            String message, String documentationUrl, List<GitHubValidationError> errors, String rawBody) {}
+
+    private static Parsed parsed(final byte[] bytes, final int status, final Charset charset) {
+        final HttpHeaders headers = HttpHeaders.of("Content-Type", "text/plain; charset=" + charset.name());
+        return parsedOf(GitHubErrors.toException(
+                HttpMethod.GET, new HttpResponse(status, headers, HttpBody.of(bytes)), REQUEST_URI, Clock.systemUTC()));
+    }
+
+    private static Parsed parsedAbsent(final int status) {
+        return parsedOf(GitHubErrors.toException(
+                HttpMethod.GET,
+                new HttpResponse(status, HttpHeaders.empty(), HttpBody.absent()),
+                REQUEST_URI,
+                Clock.systemUTC()));
+    }
+
+    private static Parsed parsedOf(final GitHubApiException exception) {
+        return new Parsed(
+                exception.getMessage(),
+                exception.documentationUrl().orElse(null),
+                exception instanceof GitHubValidationException validation ? validation.errors() : List.of(),
+                exception.body().orElse(null));
+    }
+
     private static Stream<Arguments> metadataCases() {
         final HttpHeaders id = HttpHeaders.of(REQUEST_ID, "req-1");
         return Stream.of(
@@ -258,10 +291,10 @@ class GitHubErrorsTest {
     }
 
     @Test
-    void parse_shouldReturnMessageAndDocs_whenBodyValid() {
+    void toException_shouldReturnMessageAndDocs_whenBodyValid() {
         final byte[] bytes = FileUtils.readBytes(GitHubErrorsTest.class, "not-found.json");
 
-        final GitHubErrors.ParsedError parsed = GitHubErrors.parse(bytes, 404, StandardCharsets.UTF_8);
+        final Parsed parsed = parsed(bytes, 404, StandardCharsets.UTF_8);
 
         assertSoftly(softly -> {
             softly.assertThat(parsed.message()).isEqualTo("Not Found");
@@ -272,10 +305,10 @@ class GitHubErrorsTest {
     }
 
     @Test
-    void parse_shouldReturnErrorItems_whenValidationErrorsPresent() {
+    void toException_shouldReturnErrorItems_whenValidationErrorsPresent() {
         final byte[] bytes = FileUtils.readBytes(GitHubErrorsTest.class, "validation-failed-title.json");
 
-        final GitHubErrors.ParsedError parsed = GitHubErrors.parse(bytes, 422, StandardCharsets.UTF_8);
+        final Parsed parsed = parsed(bytes, 422, StandardCharsets.UTF_8);
 
         assertSoftly(softly -> {
             softly.assertThat(parsed.message()).isEqualTo("Validation Failed");
@@ -286,29 +319,29 @@ class GitHubErrorsTest {
     }
 
     @Test
-    void parse_shouldReturnEmptyErrors_whenErrorsArrayEmpty() {
+    void toException_shouldReturnEmptyErrors_whenErrorsArrayEmpty() {
         final byte[] bytes = FileUtils.readBytes(GitHubErrorsTest.class, "validation-failed-empty-errors.json");
 
-        final GitHubErrors.ParsedError parsed = GitHubErrors.parse(bytes, 422, StandardCharsets.UTF_8);
+        final Parsed parsed = parsed(bytes, 422, StandardCharsets.UTF_8);
 
         assertThat(parsed.errors()).isEmpty();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"blank-message.json", "not-an-object.json", "json-null.json", "message-number.json"})
-    void parse_shouldUseFallbackMessage_whenMessageUnusable(final String resource) {
+    void toException_shouldUseFallbackMessage_whenMessageUnusable(final String resource) {
         final byte[] bytes = FileUtils.readBytes(GitHubErrorsTest.class, resource);
 
-        final GitHubErrors.ParsedError parsed = GitHubErrors.parse(bytes, 400, StandardCharsets.UTF_8);
+        final Parsed parsed = parsed(bytes, 400, StandardCharsets.UTF_8);
 
         assertThat(parsed.message()).isEqualTo("GitHub API request failed with HTTP 400");
     }
 
     @Test
-    void parse_shouldMapStringErrorItems_whenErrorsAreStrings() {
+    void toException_shouldMapStringErrorItems_whenErrorsAreStrings() {
         final byte[] bytes = FileUtils.readBytes(GitHubErrorsTest.class, "validation-failed-string-errors.json");
 
-        final GitHubErrors.ParsedError parsed = GitHubErrors.parse(bytes, 422, StandardCharsets.UTF_8);
+        final Parsed parsed = parsed(bytes, 422, StandardCharsets.UTF_8);
 
         assertThat(parsed.errors())
                 .containsExactly(
@@ -317,10 +350,10 @@ class GitHubErrorsTest {
     }
 
     @Test
-    void parse_shouldKeepMessage_whenErrorsAreMixed() {
+    void toException_shouldKeepMessage_whenErrorsAreMixed() {
         final byte[] bytes = FileUtils.readBytes(GitHubErrorsTest.class, "validation-failed-mixed-errors.json");
 
-        final GitHubErrors.ParsedError parsed = GitHubErrors.parse(bytes, 422, StandardCharsets.UTF_8);
+        final Parsed parsed = parsed(bytes, 422, StandardCharsets.UTF_8);
 
         assertSoftly(softly -> {
             softly.assertThat(parsed.message()).isEqualTo("Validation Failed");
@@ -332,10 +365,10 @@ class GitHubErrorsTest {
     }
 
     @Test
-    void parse_shouldSkipNonObjectErrorItems_whenErrorsAreMixedTypes() {
+    void toException_shouldSkipNonObjectErrorItems_whenErrorsAreMixedTypes() {
         final byte[] bytes = FileUtils.readBytes(GitHubErrorsTest.class, "validation-failed-skipped-errors.json");
 
-        final GitHubErrors.ParsedError parsed = GitHubErrors.parse(bytes, 422, StandardCharsets.UTF_8);
+        final Parsed parsed = parsed(bytes, 422, StandardCharsets.UTF_8);
 
         assertSoftly(softly -> {
             softly.assertThat(parsed.message()).isEqualTo("Validation Failed");
@@ -344,10 +377,10 @@ class GitHubErrorsTest {
     }
 
     @Test
-    void parse_shouldIgnoreErrors_whenErrorsIsNotArray() {
+    void toException_shouldIgnoreErrors_whenErrorsIsNotArray() {
         final byte[] bytes = FileUtils.readBytes(GitHubErrorsTest.class, "errors-not-array.json");
 
-        final GitHubErrors.ParsedError parsed = GitHubErrors.parse(bytes, 422, StandardCharsets.UTF_8);
+        final Parsed parsed = parsed(bytes, 422, StandardCharsets.UTF_8);
 
         assertSoftly(softly -> {
             softly.assertThat(parsed.message()).isEqualTo("Validation Failed");
@@ -356,8 +389,8 @@ class GitHubErrorsTest {
     }
 
     @Test
-    void parse_shouldUseFallbackMessage_whenBodyEmpty() {
-        final GitHubErrors.ParsedError parsed = GitHubErrors.parse(new byte[0], 400, StandardCharsets.UTF_8);
+    void toException_shouldUseFallbackMessage_whenBodyEmpty() {
+        final Parsed parsed = parsed(new byte[0], 400, StandardCharsets.UTF_8);
 
         assertSoftly(softly -> {
             softly.assertThat(parsed.message()).isEqualTo("GitHub API request failed with HTTP 400");
@@ -366,10 +399,10 @@ class GitHubErrorsTest {
     }
 
     @Test
-    void parse_shouldUseFallbackMessage_whenBodyIsNotJson() {
+    void toException_shouldUseFallbackMessage_whenBodyIsNotJson() {
         final byte[] bytes = FileUtils.readBytes(GitHubErrorsTest.class, "not-json.txt");
 
-        final GitHubErrors.ParsedError parsed = GitHubErrors.parse(bytes, 400, StandardCharsets.UTF_8);
+        final Parsed parsed = parsed(bytes, 400, StandardCharsets.UTF_8);
 
         assertSoftly(softly -> {
             softly.assertThat(parsed.message()).isEqualTo("GitHub API request failed with HTTP 400");
@@ -380,8 +413,8 @@ class GitHubErrorsTest {
     }
 
     @Test
-    void absent_shouldReturnFallbackWithoutRawBody() {
-        final GitHubErrors.ParsedError parsed = GitHubErrors.absent(409);
+    void toException_shouldUseTheFallbackWithoutRawBody_whenTheBodyIsAbsent() {
+        final Parsed parsed = parsedAbsent(409);
 
         assertSoftly(softly -> {
             softly.assertThat(parsed.message()).isEqualTo("GitHub API request failed with HTTP 409");
@@ -392,48 +425,32 @@ class GitHubErrorsTest {
     }
 
     @Test
-    void parse_shouldThrow_whenBytesNull() {
-        final Throwable thrown = catchThrowable(() -> GitHubErrors.parse(null, 400, StandardCharsets.UTF_8));
-
-        assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("bytes");
-    }
-
-    @Test
-    void parse_shouldThrow_whenCharsetNull() {
-        final byte[] bytes = FileUtils.readBytes(GitHubErrorsTest.class, "blank-message.json");
-
-        final Throwable thrown = catchThrowable(() -> GitHubErrors.parse(bytes, 400, null));
-
-        assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("charset");
-    }
-
-    @Test
-    void parse_shouldCapRawBody_whenBodyIsHuge() {
+    void toException_shouldCapRawBodyAtTheLimit_whenTheBodyHasNoJson() {
         final byte[] bytes = "x".repeat(3 * HttpErrorBodies.MAX_RAW_BODY_CHARS).getBytes(StandardCharsets.UTF_8);
 
-        final GitHubErrors.ParsedError parsed = GitHubErrors.parse(bytes, 502, StandardCharsets.UTF_8);
+        final Parsed parsed = parsed(bytes, 502, StandardCharsets.UTF_8);
 
         assertThat(parsed.rawBody()).hasSize(HttpErrorBodies.MAX_RAW_BODY_CHARS);
     }
 
     @Test
-    void parse_shouldParseJson_whenBodyIsExactlyTheLimit() {
+    void toException_shouldParseJson_whenBodyIsExactlyTheLimit() {
         final String json = "{\"message\":\"parsed\"}";
         final byte[] bytes =
-                (json + " ".repeat(GitHubErrors.MAX_JSON_BYTES - json.length())).getBytes(StandardCharsets.UTF_8);
+                (json + " ".repeat(ErrorBodyReader.MAX_JSON_BYTES - json.length())).getBytes(StandardCharsets.UTF_8);
 
-        final GitHubErrors.ParsedError parsed = GitHubErrors.parse(bytes, 502, StandardCharsets.UTF_8);
+        final Parsed parsed = parsed(bytes, 502, StandardCharsets.UTF_8);
 
-        assertThat(bytes).hasSize(GitHubErrors.MAX_JSON_BYTES);
+        assertThat(bytes).hasSize(ErrorBodyReader.MAX_JSON_BYTES);
         assertThat(parsed.message()).isEqualTo("parsed");
     }
 
     @Test
-    void parse_shouldNotParseJson_whenBodyIsLargerThanTheLimit() {
-        final byte[] bytes =
-                ("{\"message\":\"parsed\"}" + " ".repeat(GitHubErrors.MAX_JSON_BYTES)).getBytes(StandardCharsets.UTF_8);
+    void toException_shouldNotParseJson_whenBodyIsLargerThanTheLimit() {
+        final byte[] bytes = ("{\"message\":\"parsed\"}" + " ".repeat(ErrorBodyReader.MAX_JSON_BYTES))
+                .getBytes(StandardCharsets.UTF_8);
 
-        final GitHubErrors.ParsedError parsed = GitHubErrors.parse(bytes, 502, StandardCharsets.UTF_8);
+        final Parsed parsed = parsed(bytes, 502, StandardCharsets.UTF_8);
 
         assertSoftly(softly -> {
             softly.assertThat(parsed.message()).isEqualTo("GitHub API request failed with HTTP 502");
@@ -442,10 +459,10 @@ class GitHubErrorsTest {
     }
 
     @Test
-    void parse_shouldDecodeRawBody_whenCharsetGiven() {
+    void toException_shouldDecodeRawBody_whenCharsetGiven() {
         final byte[] bytes = "café".getBytes(StandardCharsets.ISO_8859_1);
 
-        final GitHubErrors.ParsedError parsed = GitHubErrors.parse(bytes, 502, StandardCharsets.ISO_8859_1);
+        final Parsed parsed = parsed(bytes, 502, StandardCharsets.ISO_8859_1);
 
         assertThat(parsed.rawBody()).isEqualTo("café");
     }

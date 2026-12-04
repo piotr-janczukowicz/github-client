@@ -93,13 +93,7 @@ public final class GitHubClients {
         HttpUserAgents.requireValid(userAgent);
         requireNonNull(configuration, CONFIGURATION_PARAMETER);
         final HttpTransport okHttp = HttpTransports.create(configuration.transport());
-        return ClientStacks.assemble(
-                        okHttp,
-                        auth,
-                        userAgent,
-                        configuration,
-                        configuration.mutationInterval(),
-                        RetryingHttpTransport::new)
+        return ClientStacks.assemble(okHttp, auth, userAgent, configuration, RetryingHttpTransport::new)
                 .build();
     }
 
