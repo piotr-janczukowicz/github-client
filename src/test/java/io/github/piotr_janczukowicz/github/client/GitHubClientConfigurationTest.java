@@ -18,6 +18,7 @@ import io.github.piotr_janczukowicz.testsupport.UnitTest;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import nl.altindag.log.LogCaptor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -271,14 +272,19 @@ class GitHubClientConfigurationTest {
             value = GitHubFlavor.class,
             names = {"CLOUD", "GHEC"})
     void build_shouldWarnAndSucceed_whenFlavorIsNotGhesButBaseUriIsAGhesApi(final GitHubFlavor flavor) {
+        final URI ghesBase =
+                URI.create("https://ghe-warning-" + flavor.name().toLowerCase(Locale.ROOT) + ".example/api/v3/");
         final GitHubClientConfiguration.Builder builder =
-                GitHubClientConfiguration.builder().baseUri(TestHosts.GHES).flavor(flavor);
+                GitHubClientConfiguration.builder().baseUri(ghesBase).flavor(flavor);
 
         final GitHubClientConfiguration configuration;
         try (final LogCaptor logs = LogCaptor.forClass(GitHubTargetChecks.class)) {
             configuration = builder.build();
 
-            assertThat(logs.getWarnLogs()).singleElement().asString().contains(flavor.toString());
+            assertThat(logsAbout(logs, ghesBase.getHost()))
+                    .singleElement()
+                    .asString()
+                    .contains(flavor.toString());
         }
 
         assertThat(configuration.flavor()).contains(flavor);
@@ -292,8 +298,12 @@ class GitHubClientConfigurationTest {
         try (final LogCaptor logs = LogCaptor.forClass(GitHubTargetChecks.class)) {
             builder.build();
 
-            assertThat(logs.getWarnLogs()).isEmpty();
+            assertThat(logsAbout(logs, TestHosts.GITHUB.getHost())).isEmpty();
         }
+    }
+
+    private static List<String> logsAbout(final LogCaptor logs, final String host) {
+        return logs.getWarnLogs().stream().filter(line -> line.contains(host)).toList();
     }
 
     private static GitHubClientConfiguration.Builder ghesBuilder(final GhesVersion version) {
