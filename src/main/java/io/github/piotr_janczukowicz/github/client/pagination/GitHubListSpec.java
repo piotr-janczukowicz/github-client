@@ -2,11 +2,11 @@ package io.github.piotr_janczukowicz.github.client.pagination;
 
 import static io.github.piotr_janczukowicz.util.ValidationUtils.requireNonNull;
 
+import io.github.piotr_janczukowicz.github.client.internal.GitHubListQueries;
 import io.github.piotr_janczukowicz.github.pagination.GitHubIssueSearchType;
 import io.github.piotr_janczukowicz.github.pagination.GitHubLexicalFallbackReason;
 import io.github.piotr_janczukowicz.github.pagination.GitHubNoneRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPage;
-import io.github.piotr_janczukowicz.github.pagination.GitHubPageNumberRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKind;
 import io.github.piotr_janczukowicz.github.pagination.GitHubSearchEnvelope;
@@ -27,7 +27,6 @@ import io.github.piotr_janczukowicz.pagination.internal.NextPages;
 import io.github.piotr_janczukowicz.pagination.internal.PageBody;
 import io.github.piotr_janczukowicz.pagination.internal.PageDecoder;
 import io.github.piotr_janczukowicz.pagination.internal.PageDecoders;
-import io.github.piotr_janczukowicz.pagination.internal.PageQuery;
 import io.github.piotr_janczukowicz.pagination.internal.PageTarget;
 import io.github.piotr_janczukowicz.util.ListUtils;
 import java.io.IOException;
@@ -73,17 +72,17 @@ public final class GitHubListSpec<T> {
     }
 
     /**
-     * JSON array list for {@code allowedKinds}, sending {@code per_page}.
+     * A list whose body is a JSON array, for the kinds of request in {@code allowedKinds}. A page reports no total.
      *
-     * @param allowedKinds accepted active pagination kinds
-     * @param type list item type
-     * @param <T> item type
-     * @return spec
+     * @param allowedKinds the kinds of request the list accepts besides one without parameters
+     * @param type the type of the JSON array of items
+     * @return the spec
+     * @param <T> type of an item
      * @throws NullPointerException if {@code allowedKinds} or {@code type} is {@code null}
      */
     public static <T> GitHubListSpec<T> array(
             final Set<GitHubPageRequestKind> allowedKinds, final JsonType<List<T>> type) {
-        return of(allowedKinds, withoutDetail(PageDecoders.array(type)), PaginationConfiguration.MAX_PER_PAGE, false);
+        return of(allowedKinds, withoutDetail(PageDecoders.array(type)), false);
     }
 
     /**
@@ -99,21 +98,22 @@ public final class GitHubListSpec<T> {
     }
 
     /**
-     * Wrapped object list: a JSON object that holds the items as one array and reports no count.
+     * A list whose body is a JSON object that holds the items as one array, for the kinds of request in
+     * {@code allowedKinds}. A page reports no total.
      *
-     * @param allowedKinds accepted active pagination kinds
-     * @param wrapperType JSON object type
-     * @param items array extractor; {@code null} becomes an empty list
-     * @param <T> item type
-     * @param <W> wrapper type
-     * @return spec
-     * @throws NullPointerException if {@code allowedKinds}, {@code wrapperType}, or {@code items} is {@code null}
+     * @param allowedKinds the kinds of request the list accepts besides one without parameters
+     * @param wrapperType the type of the JSON object
+     * @param items takes the array out of the object; {@code null} stands for an empty list
+     * @return the spec
+     * @param <T> type of an item
+     * @param <W> type of the object
+     * @throws NullPointerException if an argument is {@code null}
      */
     public static <T, W> GitHubListSpec<T> wrapped(
             final Set<GitHubPageRequestKind> allowedKinds,
             final JsonType<W> wrapperType,
             final Function<W, @Nullable List<T>> items) {
-        return wrappedOf(allowedKinds, wrapperType, items, null, PaginationConfiguration.MAX_PER_PAGE);
+        return wrappedOf(allowedKinds, wrapperType, items, null);
     }
 
     /**
@@ -162,7 +162,8 @@ public final class GitHubListSpec<T> {
             final @Nullable Function<W, @Nullable Integer> totalCount,
             final int maxPerPage) {
         requireNonNull(wrapperType, "wrapperType");
-        return wrappedOf(allowedKinds, JsonTypes.of(wrapperType), items, totalCount, maxPerPage);
+        return wrappedOf(allowedKinds, JsonTypes.of(wrapperType), items, totalCount)
+                .withMaxPerPage(maxPerPage);
     }
 
     /**
@@ -212,7 +213,7 @@ public final class GitHubListSpec<T> {
             final GitHubPageDetail<T> detail = new GitHubPageDetail.Tasks<>(taskCounts.apply(wrapper));
             return new PageBody<>(ListUtils.orEmpty(items.apply(wrapper)), null, detail);
         };
-        return of(allowedKinds, decoder, PaginationConfiguration.MAX_PER_PAGE, false);
+        return of(allowedKinds, decoder, false);
     }
 
     /**
@@ -279,11 +280,12 @@ public final class GitHubListSpec<T> {
      * stops at the Search API result cap.
      *
      * @param type response body type, including type arguments
-     * @param envelope maps the decoded body to the page envelope; it must not return {@code null}
+     * @param envelope maps the decoded body to the page envelope; it must not return {@code null}, which fails the read
+     *     of the page with a {@link NullPointerException}
      * @param <R> response body type
      * @param <T> item type
      * @return spec
-     * @throws NullPointerException if an argument is {@code null}, or {@code envelope} returns {@code null}
+     * @throws NullPointerException if {@code type} or {@code envelope} is {@code null}
      */
     public static <R, T> GitHubListSpec<T> search(
             final JsonType<R> type, final Function<R, GitHubSearchEnvelope<T>> envelope) {
@@ -294,7 +296,7 @@ public final class GitHubListSpec<T> {
             final GitHubSearchEnvelope<T> page = requireNonNull(envelope.apply(body), "envelope");
             return new PageBody<>(page.items(), page.totalCount(), new GitHubPageDetail.Search<>(page));
         };
-        return of(Set.of(GitHubPageRequestKind.PAGE), decoder, PaginationConfiguration.MAX_PER_PAGE, true);
+        return of(Set.of(GitHubPageRequestKind.PAGE), decoder, true);
     }
 
     /**
@@ -342,7 +344,8 @@ public final class GitHubListSpec<T> {
     }
 
     /**
-     * Requests the first page of a list endpoint; the others are requested as they are asked for.
+     * Requests the first page of a list and so starts a walk: this is the entry point that the caller uses to start
+     * one. The other pages are requested as they are asked for.
      *
      * @param executor sends the requests, with the credentials of the client
      * @param codec reads the body of each page
@@ -370,29 +373,14 @@ public final class GitHubListSpec<T> {
         requireSupported(request);
         final GitHubPageRequest effective = effective(request);
         return ListWalks.start(
-                executor, codec, pagination, target, queryOf(effective), shape, next(effective), this::page);
-    }
-
-    /**
-     * Adds the page parameters of a request to a call that is sent once, not as a walk.
-     *
-     * @param call the call
-     * @param request the page to ask for
-     * @param kinds the kinds of request the endpoint accepts besides one without parameters
-     * @param pagination the page size of a request that names none
-     * @return new call
-     * @throws NullPointerException if an argument is {@code null}
-     * @throws IllegalArgumentException if the endpoint does not accept this kind of request, the request names a page
-     *     size above 100, or the query already holds a parameter that the request sets
-     */
-    public static HttpCall pageParameters(
-            final HttpCall call,
-            final GitHubPageRequest request,
-            final Set<GitHubPageRequestKind> kinds,
-            final PaginationConfiguration pagination) {
-        ListShape.requireKind(
-                GitHubPageRequestKind.of(requireNonNull(request, "request")), GitHubPageRequestKind.NONE, kinds);
-        return ListWalks.withPageParameters(call, queryOf(request), pagination);
+                executor,
+                codec,
+                pagination,
+                target,
+                GitHubListQueries.queryOf(effective),
+                shape,
+                next(effective),
+                this::page);
     }
 
     private GitHubPageRequest effective(final GitHubPageRequest request) {
@@ -433,32 +421,24 @@ public final class GitHubListSpec<T> {
         };
     }
 
-    private static PageQuery queryOf(final GitHubPageRequest request) {
-        final Map<String, String> parameters = new LinkedHashMap<>();
-        request.addQuery(parameters);
-        final int firstPage = request instanceof final GitHubPageNumberRequest number ? number.page() : 1;
-        return new PageQuery(parameters, request.perPage(), request instanceof GitHubNoneRequest, firstPage);
-    }
-
     // S4276: a body may omit total_count, so the extractor returns null; ToIntFunction cannot express that.
     @SuppressWarnings("java:S4276")
     private static <T, W> GitHubListSpec<T> wrappedOf(
             final Set<GitHubPageRequestKind> allowedKinds,
             final JsonType<W> wrapperType,
             final Function<W, @Nullable List<T>> items,
-            final @Nullable Function<W, @Nullable Integer> totalCount,
-            final int maxPerPage) {
+            final @Nullable Function<W, @Nullable Integer> totalCount) {
         requireNonNull(items, "items");
-        return of(allowedKinds, withoutDetail(PageDecoders.wrapped(wrapperType, items, totalCount)), maxPerPage, false);
+        return of(allowedKinds, withoutDetail(PageDecoders.wrapped(wrapperType, items, totalCount)), false);
     }
 
     private static <T> GitHubListSpec<T> of(
             final Set<GitHubPageRequestKind> allowedKinds,
             final PageDecoder<T, GitHubPageDetail<T>> decoder,
-            final int maxPerPage,
             final boolean hasSearchCap) {
         return new GitHubListSpec<>(
-                ListShape.of(GitHubPageRequestKind.NONE, allowedKinds, decoder, maxPerPage), hasSearchCap);
+                ListShape.of(GitHubPageRequestKind.NONE, allowedKinds, decoder, PaginationConfiguration.MAX_PER_PAGE),
+                hasSearchCap);
     }
 
     private static <T> PageDecoder<T, GitHubPageDetail<T>> withoutDetail(final PageDecoder<T, Void> decoder) {

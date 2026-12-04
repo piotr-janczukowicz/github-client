@@ -17,6 +17,7 @@ import io.github.piotr_janczukowicz.github.pagination.GitHubTaskCounts;
 import io.github.piotr_janczukowicz.http.HttpBody;
 import io.github.piotr_janczukowicz.http.HttpResponse;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
+import io.github.piotr_janczukowicz.json.JsonDecodeException;
 import io.github.piotr_janczukowicz.json.JsonType;
 import io.github.piotr_janczukowicz.json.JsonTypes;
 import io.github.piotr_janczukowicz.pagination.PaginationConfiguration;
@@ -29,12 +30,14 @@ import io.github.piotr_janczukowicz.testsupport.UnitTest;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -47,6 +50,8 @@ class GitHubCallerListTest {
     private static final GitHubListSpec<String> PAGES = GitHubListSpec.pages(STRINGS);
     private static final String LINK = "Link";
     private static final String API = "https://api.github.com";
+
+    private final List<GitHubClient> clients = new ArrayList<>();
 
     @Test
     void list_shouldRefuseACallThatIsNotAGet_whenTheCallPosts() {
@@ -290,7 +295,7 @@ class GitHubCallerListTest {
 
         final Throwable thrown = failure(script, HttpCall.get("/users"), GitHubPageRequest.byPage(), PAGES);
 
-        assertThat(thrown).isNotNull();
+        assertThat(thrown).isInstanceOf(IllegalStateException.class).hasMessageContaining("no body");
     }
 
     @Test
@@ -498,12 +503,16 @@ class GitHubCallerListTest {
     }
 
     @Test
-    void list_shouldRefuseAPageSizeAndAPageKind_whenTheSpecIsAStartIndexList() {
+    void list_shouldRefuseAPageRequest_whenTheSpecIsAStartIndexList() {
         final ScriptedTransport script = ScriptedTransport.replying();
 
         final Throwable page = failure(script, HttpCall.get("/scim/Users"), GitHubPageRequest.byPage(), scimSpec());
 
-        assertThat(page).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("PAGE");
+        assertThat(page)
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("unsupported pagination request: this list does not accept a PAGE page request; it"
+                        + " accepts [NONE, START_INDEX]");
+        assertThat(script.calls()).isZero();
     }
 
     @ParameterizedTest
@@ -523,6 +532,79 @@ class GitHubCallerListTest {
         }
 
         assertThat(thrown).hasMessageContaining(String.valueOf(maxPages));
+    }
+
+    @Test
+    void list_shouldKeepThePaginationParametersOfTheQuery_whenTheRequestAsksForNone() throws IOException {
+        final ScriptedTransport script = ScriptedTransport.replying(page("[\"a\"]"));
+        final HttpCall call = HttpCall.get("/users").withQuery(Map.of("page", "9", "per_page", "5"));
+
+        list(script, call, GitHubPageRequest.none(), PAGES);
+
+        assertThat(script.request(0).uri().getRawQuery()).contains("page=9").contains("per_page=5");
+    }
+
+    @Test
+    void list_shouldWalkFromTheStartIndexOfTheRequest_whenTheWalkStartsPastOne() throws IOException {
+        final ScriptedTransport script =
+                ScriptedTransport.replying(page(scim(9, "a", "b")), page(scim(9, "c", "d")), page(scim(9, "e")));
+
+        final List<String> items = list(script, "/scim/Users", GitHubStartIndexRequest.of(5, 2), scimSpec())
+                .all();
+
+        assertThat(items).containsExactly("a", "b", "c", "d", "e");
+        assertThat(script.requests())
+                .extracting(request -> request.uri().toString())
+                .containsExactly(
+                        API + "/scim/Users?startIndex=5&count=2",
+                        API + "/scim/Users?startIndex=7&count=2",
+                        API + "/scim/Users?startIndex=9&count=2");
+    }
+
+    @Test
+    void list_shouldResolveARelativeLinkAgainstTheFollowedLink_whenTheWalkContinues() throws IOException {
+        final ScriptedTransport script = ScriptedTransport.replying(
+                page("[\"a\"]", next(API + "/users/first/list?page=2")),
+                page("[\"b\"]", LINK, "<more?page=3>; rel=\"next\""),
+                page("[\"c\"]"));
+
+        list(script, "/users", GitHubPageRequest.byPage(), PAGES).all();
+
+        assertThat(script.request(2).uri()).hasToString(API + "/users/first/more?page=3");
+    }
+
+    @Test
+    void next_shouldRemainRetryable_whenTheDecoderFailsOnTheNextPage() throws IOException {
+        final ScriptedTransport script = ScriptedTransport.replying(
+                page("[\"a\"]", next(API + "/users?page=2&per_page=100")), page("{}"), page("[\"b\"]"));
+        final GitHubPage<String> first = list(script, "/users", GitHubPageRequest.byPage(), PAGES);
+
+        final Throwable thrown = catchThrowable(first::next);
+        final Optional<GitHubPage<String>> second = first.next();
+
+        assertThat(thrown).isInstanceOf(JsonDecodeException.class);
+        assertThat(second).isPresent();
+        assertThat(script.request(2).uri()).isEqualTo(script.request(1).uri());
+    }
+
+    @Test
+    void next_shouldReturnEmpty_whenTheMaxPagesAreReadAndThereIsNoNextLink() throws IOException {
+        final ScriptedTransport script =
+                ScriptedTransport.replying(page("[\"a\"]", next(API + "/users?page=2&per_page=100")), page("[\"b\"]"));
+        final PaginationConfiguration pagination =
+                PaginationConfiguration.builder().maxPages(2).build();
+
+        final Optional<GitHubPage<String>> third;
+        try (GitHubClient client =
+                TestGitHubClients.raw(script.transport(), TestClients.configuration(TestHosts.GITHUB), pagination)) {
+            third = GitHubCaller.of(client)
+                    .list(HttpCall.get("/users"), GitHubPageRequest.byPage(), PAGES)
+                    .next()
+                    .orElseThrow()
+                    .next();
+        }
+
+        assertThat(third).isEmpty();
     }
 
     @Test
@@ -578,6 +660,17 @@ class GitHubCallerListTest {
 
     private record Wrapper(List<String> items, Integer total) {}
 
+    @AfterEach
+    void closeClients() {
+        clients.forEach(GitHubClient::close);
+        clients.clear();
+    }
+
+    private GitHubClient open(final GitHubClient client) {
+        clients.add(client);
+        return client;
+    }
+
     private static GitHubListSpec<String> sinceSpec() {
         return GitHubListSpec.since(STRINGS);
     }
@@ -606,7 +699,7 @@ class GitHubCallerListTest {
         return new String[] {LINK, "<" + uri + ">; rel=\"next\""};
     }
 
-    private static <T> GitHubPage<T> list(
+    private <T> GitHubPage<T> list(
             final ScriptedTransport script,
             final String path,
             final GitHubPageRequest request,
@@ -615,24 +708,24 @@ class GitHubCallerListTest {
         return list(script, HttpCall.get(path), request, spec);
     }
 
-    private static <T> GitHubPage<T> list(
+    private <T> GitHubPage<T> list(
             final URI base,
             final ScriptedTransport script,
             final String path,
             final GitHubPageRequest request,
             final GitHubListSpec<T> spec)
             throws IOException {
-        final GitHubClient client = TestClients.client(base, script.transport());
+        final GitHubClient client = open(TestClients.client(base, script.transport()));
         return GitHubCaller.of(client).list(HttpCall.get(path), request, spec);
     }
 
-    private static <T> GitHubPage<T> list(
+    private <T> GitHubPage<T> list(
             final ScriptedTransport script,
             final HttpCall call,
             final GitHubPageRequest request,
             final GitHubListSpec<T> spec)
             throws IOException {
-        final GitHubClient client = TestClients.client(script.transport());
+        final GitHubClient client = open(TestClients.client(script.transport()));
         return GitHubCaller.of(client).list(call, request, spec);
     }
 
@@ -646,9 +739,9 @@ class GitHubCallerListTest {
         }
     }
 
-    private static GitHubPage<String> search(final ScriptedTransport script, final GitHubPageRequest request)
+    private GitHubPage<String> search(final ScriptedTransport script, final GitHubPageRequest request)
             throws IOException {
-        final GitHubClient client = TestClients.client(script.transport());
+        final GitHubClient client = open(TestClients.client(script.transport()));
         return GitHubCaller.of(client)
                 .search(HttpCall.get("/search/x").withQuery(Map.of("q", "r")), request, SEARCH_TYPE, ENVELOPE);
     }

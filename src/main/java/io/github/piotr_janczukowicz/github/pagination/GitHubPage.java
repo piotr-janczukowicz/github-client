@@ -114,7 +114,7 @@ public final class GitHubPage<T> extends AbstractPage<T, GitHubPage<T>> {
     /**
      * Search API envelope when this page was decoded from a search response.
      *
-     * @return envelope, or {@code null} for a list page
+     * @return envelope, or {@code null} for a list page and for a search that GitHub answered with 204 No Content
      */
     public @Nullable GitHubSearchEnvelope<T> searchResponse() {
         return details.searchResponse();

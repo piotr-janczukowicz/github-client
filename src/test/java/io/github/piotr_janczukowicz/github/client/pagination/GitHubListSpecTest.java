@@ -112,6 +112,19 @@ class GitHubListSpecTest {
     }
 
     @Test
+    void pages_shouldNotBeASearchSpec_whenCalled() throws IOException {
+        final ScriptedTransport script = ScriptedTransport.replying(
+                HttpResponses.response(
+                        200, "[\"a\"]", "Link", "<https://api.github.com/x?page=12&per_page=100>; rel=\"next\""),
+                HttpResponses.ok("[\"b\"]"));
+
+        final GitHubPage<String> page =
+                firstPage(GitHubListSpec.pages(STRINGS), script, GitHubPageNumberRequest.of(11, 100));
+
+        assertThat(page.next()).isPresent();
+    }
+
+    @Test
     void withoutPerPage_shouldOmitPerPage_whenCalled() throws IOException {
         final GitHubListSpec<String> spec = GitHubListSpec.array(Set.of(GitHubPageRequestKind.CURSOR), STRINGS)
                 .withoutPerPage();
