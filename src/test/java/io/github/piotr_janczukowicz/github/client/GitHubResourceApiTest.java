@@ -84,11 +84,10 @@ class GitHubResourceApiTest {
                         {"total_count":1,"incomplete_results":false,"items":[{"name":"ruby"}]}
                         """));
 
-        final GitHubPage<String> result = caller.search(
+        final GitHubPage<String> result = caller.list(
                 api.get(SEARCH_TOPICS).withQuery(Map.of("q", "ruby")),
                 GitHubPageNumberRequest.of(1, 1),
-                JsonTypes.of(JsonNode.class),
-                TOPIC_ENVELOPE);
+                GitHubListSpec.search(JsonTypes.of(JsonNode.class), TOPIC_ENVELOPE));
 
         assertThat(result.items()).isNotEmpty();
     }
@@ -99,13 +98,12 @@ class GitHubResourceApiTest {
                         {"total_count":1,"incomplete_results":false,"items":[{"name":"ruby"}]}
                         """));
 
-        caller.search(
+        caller.list(
                 api.get(SEARCH_TOPICS)
                         .withQuery(Map.of("q", "ruby"))
                         .withHeader(ACCEPT, "application/vnd.github.text-match+json"),
                 GitHubPageNumberRequest.of(1, 1),
-                JsonTypes.of(JsonNode.class),
-                TOPIC_ENVELOPE);
+                GitHubListSpec.search(JsonTypes.of(JsonNode.class), TOPIC_ENVELOPE));
 
         final HttpRequest request = singleRequest(transport);
         assertSoftly(softly -> {

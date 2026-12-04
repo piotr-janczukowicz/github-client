@@ -381,11 +381,10 @@ class GitHubCallerListTest {
         final Throwable thrown;
         try (GitHubClient client = TestClients.client(script.transport())) {
             thrown = catchThrowable(() -> GitHubCaller.of(client)
-                    .search(
+                    .list(
                             HttpCall.get("/search/x"),
                             GitHubPageRequest.byPage(),
-                            JsonTypes.of(JsonNode.class),
-                            unused -> null));
+                            GitHubListSpec.search(JsonTypes.of(JsonNode.class), unused -> null)));
         }
 
         assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("envelope");
@@ -811,13 +810,16 @@ class GitHubCallerListTest {
             throws IOException {
         final GitHubClient client = open(TestClients.client(script.transport()));
         return GitHubCaller.of(client)
-                .search(HttpCall.get("/search/x").withQuery(Map.of("q", "r")), request, SEARCH_TYPE, ENVELOPE);
+                .list(
+                        HttpCall.get("/search/x").withQuery(Map.of("q", "r")),
+                        request,
+                        GitHubListSpec.search(SEARCH_TYPE, ENVELOPE));
     }
 
     private static Throwable searchFailure(final ScriptedTransport script, final GitHubPageRequest request) {
         try (GitHubClient client = TestClients.client(script.transport())) {
-            return catchThrowable(
-                    () -> GitHubCaller.of(client).search(HttpCall.get("/search/x"), request, SEARCH_TYPE, ENVELOPE));
+            return catchThrowable(() -> GitHubCaller.of(client)
+                    .list(HttpCall.get("/search/x"), request, GitHubListSpec.search(SEARCH_TYPE, ENVELOPE)));
         }
     }
 

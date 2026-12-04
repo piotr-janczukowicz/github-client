@@ -396,11 +396,10 @@ class GitHubCallerTest {
                         {"total_count":1,"incomplete_results":false,"items":[{"name":"ruby"}]}
                         """));
 
-        caller.search(
+        caller.list(
                 api.get(SEARCH_TOPICS).withQueryValues(Map.of("labels", List.of("a", "b"), "empty", List.of())),
                 GitHubPageNumberRequest.of(1, 1),
-                JsonTypes.of(JsonNode.class),
-                TOPIC_ENVELOPE);
+                GitHubListSpec.search(JsonTypes.of(JsonNode.class), TOPIC_ENVELOPE));
 
         assertThat(singleRequest(transport).uri().toString())
                 .contains("labels=a")
@@ -687,16 +686,20 @@ class GitHubCallerTest {
 
     @Test
     void search_shouldThrow_whenCallIsNotGet() {
-        final Throwable thrown = catchThrowable(() -> caller.search(
-                api.post(USERS), GitHubPageRequest.byPage(), JsonTypes.of(JsonNode.class), TOPIC_ENVELOPE));
+        final Throwable thrown = catchThrowable(() -> caller.list(
+                api.post(USERS),
+                GitHubPageRequest.byPage(),
+                GitHubListSpec.search(JsonTypes.of(JsonNode.class), TOPIC_ENVELOPE)));
 
         assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("GET");
     }
 
     @Test
     void search_shouldThrow_whenCallHasNoPath() {
-        final Throwable thrown = catchThrowable(() -> caller.search(
-                api.post(UPLOAD_URI), GitHubPageRequest.byPage(), JsonTypes.of(JsonNode.class), TOPIC_ENVELOPE));
+        final Throwable thrown = catchThrowable(() -> caller.list(
+                api.post(UPLOAD_URI),
+                GitHubPageRequest.byPage(),
+                GitHubListSpec.search(JsonTypes.of(JsonNode.class), TOPIC_ENVELOPE)));
 
         assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("path");
     }
@@ -747,13 +750,12 @@ class GitHubCallerTest {
                 {"total_count":1,"incomplete_results":false,"items":[{"name":"ruby"}]}
                 """));
 
-        final GitHubPage<String> result = caller.search(
+        final GitHubPage<String> result = caller.list(
                 api.get(SEARCH_TOPICS)
                         .withQuery(Map.of("q", "ruby"))
                         .withHeader(ACCEPT, "application/vnd.github.text-match+json"),
                 GitHubPageNumberRequest.of(1, 1),
-                JsonTypes.of(JsonNode.class),
-                TOPIC_ENVELOPE);
+                GitHubListSpec.search(JsonTypes.of(JsonNode.class), TOPIC_ENVELOPE));
 
         assertThat(result.items()).isNotEmpty();
         assertThat(singleRequest(transport).headers().get(ACCEPT)).contains("application/vnd.github.text-match+json");
@@ -824,8 +826,10 @@ class GitHubCallerTest {
 
     @Test
     void search_shouldThrow_whenEnvelopeNull() {
-        final Throwable thrown = catchThrowable(() ->
-                caller.search(api.get(SEARCH_TOPICS), GitHubPageRequest.byPage(), JsonTypes.of(JsonNode.class), null));
+        final Throwable thrown = catchThrowable(() -> caller.list(
+                api.get(SEARCH_TOPICS),
+                GitHubPageRequest.byPage(),
+                GitHubListSpec.search(JsonTypes.of(JsonNode.class), null)));
 
         assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("envelope");
     }
@@ -888,8 +892,10 @@ class GitHubCallerTest {
 
     @Test
     void search_shouldThrow_whenKindNotAllowed() {
-        final Throwable thrown = catchThrowable(() -> caller.search(
-                api.get(SEARCH_TOPICS), GitHubPageRequest.byCursor(), JsonTypes.of(JsonNode.class), TOPIC_ENVELOPE));
+        final Throwable thrown = catchThrowable(() -> caller.list(
+                api.get(SEARCH_TOPICS),
+                GitHubPageRequest.byCursor(),
+                GitHubListSpec.search(JsonTypes.of(JsonNode.class), TOPIC_ENVELOPE)));
 
         assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("CURSOR");
     }

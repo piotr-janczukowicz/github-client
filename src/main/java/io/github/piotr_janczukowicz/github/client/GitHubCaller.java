@@ -9,7 +9,6 @@ import io.github.piotr_janczukowicz.github.json.GitHubJsonCodecs;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPage;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKind;
-import io.github.piotr_janczukowicz.github.pagination.GitHubSearchEnvelope;
 import io.github.piotr_janczukowicz.http.HttpHeaderNames;
 import io.github.piotr_janczukowicz.http.HttpMethod;
 import io.github.piotr_janczukowicz.http.MultipartFormData;
@@ -17,14 +16,12 @@ import io.github.piotr_janczukowicz.http.client.AbstractHttpCaller;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
 import io.github.piotr_janczukowicz.http.uri.HttpUris;
 import io.github.piotr_janczukowicz.json.JsonCodec;
-import io.github.piotr_janczukowicz.json.JsonType;
 import java.io.IOException;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
 
 /**
  * Executes {@link HttpCall}s against the GitHub REST API. The generic operations, such as {@code fetch},
@@ -174,34 +171,6 @@ public final class GitHubCaller extends AbstractHttpCaller {
         requireNonNull(request, "request");
         requireNonNull(spec, "spec");
         return spec.firstPage(client, jsonCodec, client.pagination(), call, request);
-    }
-
-    /**
-     * First page of a numbered {@code page}/{@code per_page} search endpoint. Each response body is decoded as
-     * {@code type} with the codec of this caller, then mapped to the page envelope.
-     *
-     * @param call call to the search endpoint
-     * @param request pagination token
-     * @param type response body type, including type arguments
-     * @param envelope maps the decoded body to the page envelope
-     * @param <R> response body type
-     * @param <T> item type
-     * @return first HTTP page
-     * @throws IOException if the transport fails
-     * @throws NullPointerException if an argument is {@code null}
-     * @throws IllegalArgumentException if {@code call} has no API path (checked first), is not a GET or has a body;
-     *     otherwise if {@code request} kind is not allowed
-     */
-    public <R, T> GitHubPage<T> search(
-            final HttpCall call,
-            final GitHubPageRequest request,
-            final JsonType<R> type,
-            final Function<R, GitHubSearchEnvelope<T>> envelope)
-            throws IOException {
-        requireNonNull(request, "request");
-        requireNonNull(type, "type");
-        requireNonNull(envelope, "envelope");
-        return list(call, request, GitHubListSpec.search(type, envelope));
     }
 
     /**
