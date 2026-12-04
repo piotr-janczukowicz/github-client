@@ -643,6 +643,74 @@ class GitHubCallerListTest {
     }
 
     @Test
+    void list_shouldRefuseTheCall_whenItsQueryHoldsTheStartIndexAndTheRequestAsksForNone() {
+        final ScriptedTransport script = ScriptedTransport.replying(page(scim(1, "a")));
+
+        final Throwable thrown = catchThrowable(() -> list(
+                script,
+                HttpCall.get("/scim/Users").withQuery(Map.of("startIndex", "7")),
+                GitHubPageRequest.none(),
+                scimSpec()));
+
+        assertSoftly(softly -> {
+            softly.assertThat(thrown)
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("startIndex");
+            softly.assertThat(script.calls()).isZero();
+        });
+    }
+
+    @Test
+    void list_shouldRefuseTheCall_whenItsQueryHoldsTheStartIndexAndTheRequestIsTheFirstPage() {
+        final ScriptedTransport script = ScriptedTransport.replying(page(scim(1, "a")));
+
+        final Throwable thrown = catchThrowable(() -> list(
+                script,
+                HttpCall.get("/scim/Users").withQuery(Map.of("startIndex", "7")),
+                GitHubStartIndexRequest.of(1),
+                scimSpec()));
+
+        assertSoftly(softly -> {
+            softly.assertThat(thrown)
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("startIndex");
+            softly.assertThat(script.calls()).isZero();
+        });
+    }
+
+    @Test
+    void list_shouldKeepTheQueryOfTheCall_whenTheWalkContinuesByStartIndexFromNone() throws IOException {
+        final ScriptedTransport script = ScriptedTransport.replying(page(scim(3, "a", "b")), page(scim(3, "c")));
+
+        final List<String> items = list(
+                        script,
+                        HttpCall.get("/scim/Users").withQuery(Map.of("filter", "active")),
+                        GitHubPageRequest.none(),
+                        scimSpec())
+                .all();
+
+        assertThat(items).containsExactly("a", "b", "c");
+        assertThat(script.requests())
+                .extracting(request -> request.uri().toString())
+                .containsExactly(
+                        API + "/scim/Users?filter=active&startIndex=1", API + "/scim/Users?filter=active&startIndex=3");
+    }
+
+    @Test
+    void list_shouldKeepTheQueryOfTheCall_whenTheWalkContinuesByStartIndexFromTheFirstPage() throws IOException {
+        final ScriptedTransport script = ScriptedTransport.replying(page(scim(4, "a", "b")), page(scim(4, "c", "d")));
+
+        list(
+                        script,
+                        HttpCall.get("/scim/Users").withQuery(Map.of("filter", "active")),
+                        GitHubStartIndexRequest.of(1, 2),
+                        scimSpec())
+                .all();
+
+        assertThat(script.request(1).uri()).hasToString(API + "/scim/Users?filter=active&startIndex=3&count=2");
+    }
+
+    @Test
     void pageParameters_shouldRefuse_whenTheQueryAlreadyHoldsAPageParameter() {
         final ScriptedTransport script = ScriptedTransport.replying();
 
