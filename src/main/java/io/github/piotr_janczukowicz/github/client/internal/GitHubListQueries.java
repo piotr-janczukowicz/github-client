@@ -58,7 +58,7 @@ public final class GitHubListQueries {
         requireNonNull(request, "request");
         final Map<String, String> parameters = new LinkedHashMap<>();
         request.addQuery(parameters);
-        final int firstPage = request instanceof final GitHubPageNumberRequest number ? number.page() : 1;
+        final int firstPage = request instanceof final GitHubPageNumberRequest numbered ? numbered.page() : 1;
         return new PageQuery(parameters, request.perPage(), request instanceof GitHubNoneRequest, firstPage);
     }
 }
