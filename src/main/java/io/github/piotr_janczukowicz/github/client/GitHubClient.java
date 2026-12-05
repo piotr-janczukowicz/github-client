@@ -67,6 +67,14 @@ public sealed interface GitHubClient extends HttpClientExecutor, AutoCloseable p
     String DEFAULT_ACCEPT = "application/vnd.github+json";
 
     /**
+     * Latest quota that any response to this client reported, whichever resource it belongs to; see
+     * {@link #lastRateLimit(String)} for how a quota is read and kept.
+     *
+     * @return the quota of the latest response that carried one, or empty if none did yet
+     */
+    Optional<GitHubRateLimitSnapshot> lastRateLimit();
+
+    /**
      * Latest quota GitHub reported for {@code resource} on a response to this client, from the {@code X-RateLimit-*}
      * headers. It is updated by every call, successful or not, so it costs no extra request, unlike {@code GET
      * /rate_limit}. Empty until a response for that resource has been seen. It is the latest one received: a response
@@ -100,11 +108,15 @@ public sealed interface GitHubClient extends HttpClientExecutor, AutoCloseable p
     PaginationConfiguration pagination();
 
     /**
-     * The GitHub flavor this client is limited to, see {@link GitHubClientConfiguration#flavor()}.
+     * The GitHub flavor of this client: the one set in the configuration, or else the one its base URI implies,
+     * {@link GitHubFlavor#GHES} for a GitHub Enterprise Server API, {@link GitHubFlavor#GHEC} for a data-residency host
+     * and {@link GitHubFlavor#CLOUD} for any other. GitHub Enterprise Cloud on github.com is never inferred: set it on
+     * the configuration. Only a flavor that was set limits the operations, see
+     * {@link GitHubClientConfiguration#flavor()}.
      *
-     * @return the flavor, or empty if the client does not check flavors
+     * @return the flavor
      */
-    Optional<GitHubFlavor> flavor();
+    GitHubFlavor flavor();
 
     /**
      * The GitHub Enterprise Server release this client is limited to, see

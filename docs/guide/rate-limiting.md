@@ -124,7 +124,8 @@ GitHubClientConfiguration.builder()
 
 ## Monitoring
 
-`client.lastRateLimit("core")` and `client.lastRateLimits()` return the latest quota seen per resource. Use them for
+`client.lastRateLimit("core")` and `client.lastRateLimits()` return the latest quota seen per resource, and
+`client.lastRateLimit()` the latest quota of any resource. Use them for
 monitoring and budgeting, not to pace calls: the client already waits for and blocks on rate limits. `GET /rate_limit`
 does not count against the primary limit, so you can also read the quotas from GitHub with a plain call.
 

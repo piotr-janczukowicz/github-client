@@ -21,7 +21,6 @@ import static org.mockito.Mockito.when;
 
 import io.github.piotr_janczukowicz.github.client.exception.GitHubForbiddenException;
 import io.github.piotr_janczukowicz.github.client.exception.GitHubRateLimitException;
-import io.github.piotr_janczukowicz.github.client.internal.ClientStacks;
 import io.github.piotr_janczukowicz.github.client.internal.DefaultGitHubClient;
 import io.github.piotr_janczukowicz.github.client.ratelimit.GitHubRateLimitDetector;
 import io.github.piotr_janczukowicz.github.client.ratelimit.GitHubRateLimitInfo;
@@ -32,6 +31,7 @@ import io.github.piotr_janczukowicz.http.HttpRequest;
 import io.github.piotr_janczukowicz.http.HttpResponse;
 import io.github.piotr_janczukowicz.http.HttpStatus;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
+import io.github.piotr_janczukowicz.http.client.internal.RetryingTransports;
 import io.github.piotr_janczukowicz.http.transport.HttpTransport;
 import io.github.piotr_janczukowicz.http.transport.RateLimitEvent;
 import io.github.piotr_janczukowicz.http.transport.RetryConfiguration;
@@ -597,7 +597,8 @@ class GitHubClientRateLimitRetryTest {
     }
 
     private GitHubClient clientOnClock(final RetryConfiguration retry, final Clock clock, final List<Duration> sleeps) {
-        final RetryingHttpTransport retrying = ClientStacks.retrying(delegate, retry, sleeps::add, clock);
+        final RetryingHttpTransport retrying =
+                RetryingTransports.create(delegate, retry, GitHubRateLimitDetector.INSTANCE, sleeps::add, clock);
         final GitHubClient client = DefaultGitHubClient.builder(
                         retrying, TestClients.configuration(GITHUB_BASE), TestClients.auth())
                 .userAgent(TestClients.USER_AGENT)

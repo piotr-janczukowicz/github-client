@@ -2,6 +2,7 @@ package io.github.piotr_janczukowicz.github.client.internal;
 
 import static io.github.piotr_janczukowicz.util.ValidationUtils.requireNonNull;
 
+import io.github.piotr_janczukowicz.github.client.GitHubFlavor;
 import io.github.piotr_janczukowicz.http.uri.HttpUris;
 import java.net.URI;
 import java.util.Locale;
@@ -102,6 +103,23 @@ public record GitHubApiBase(URI uri) {
             return UPLOADS_HOST_PREFIX + host.substring(DATA_RESIDENCY_API_PREFIX.length());
         }
         return null;
+    }
+
+    /**
+     * The flavor that the base implies: {@link GitHubFlavor#GHES} for a GitHub Enterprise Server API,
+     * {@link GitHubFlavor#GHEC} for a data-residency host, otherwise {@link GitHubFlavor#CLOUD}. GitHub Enterprise
+     * Cloud on github.com has the host of GitHub.com, so it is never inferred.
+     *
+     * @return the implied flavor
+     */
+    GitHubFlavor impliedFlavor() {
+        if (isGhes()) {
+            return GitHubFlavor.GHES;
+        }
+        final String host = uri.getHost();
+        final boolean isDataResidency =
+                host != null && !GITHUB_API_HOST.equalsIgnoreCase(host) && uploadsHost() != null;
+        return isDataResidency ? GitHubFlavor.GHEC : GitHubFlavor.CLOUD;
     }
 
     /**

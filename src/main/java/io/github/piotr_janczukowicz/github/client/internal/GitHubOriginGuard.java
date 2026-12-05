@@ -6,19 +6,19 @@ import io.github.piotr_janczukowicz.http.HttpMethod;
 import io.github.piotr_janczukowicz.http.client.HttpOriginGuard;
 import io.github.piotr_janczukowicz.http.uri.ParsedUrl;
 import java.net.URI;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The origin guard of a GitHub client: it accepts what the base guard accepts under the API base, and additionally a
- * {@code POST} to the uploads of the same instance and to the GraphQL endpoint of a GitHub Enterprise Server host,
- * which lie outside that base.
+ * {@code POST} to the uploads of the same instance and to the GraphQL endpoint of the instance, which lie outside that
+ * base.
  */
 final class GitHubOriginGuard extends HttpOriginGuard {
 
     private static final String HTTPS = "https";
 
     private final GitHubApiBase apiBase;
-    private final ParsedUrl graphql;
     private final @Nullable URI uploadsUri;
 
     GitHubOriginGuard(final URI baseUri) {
@@ -32,9 +32,8 @@ final class GitHubOriginGuard extends HttpOriginGuard {
      * @param uploadsUri uploads base that replaces the one {@code baseUri} implies, or {@code null} for none
      */
     GitHubOriginGuard(final URI baseUri, final @Nullable URI uploadsUri) {
-        super(baseUri);
+        super(baseUri, Set.of(GitHubApiBase.of(baseUri).graphqlUri()));
         apiBase = GitHubApiBase.of(baseUri);
-        this.graphql = ParsedUrl.of(apiBase.graphqlUri());
         this.uploadsUri = uploadsUri;
     }
 
@@ -42,9 +41,6 @@ final class GitHubOriginGuard extends HttpOriginGuard {
     public ParsedUrl requireTarget(final HttpMethod method, final URI uri, final @Nullable ParsedUrl parsed) {
         requireNonNull(method, "method");
         requireNonNull(uri, "uri");
-        if (parsed != null && !hasDotSegments(uri) && isGraphql(method, parsed)) {
-            return parsed;
-        }
         if (method == HttpMethod.POST
                 && parsed != null
                 && (isUploadsOrigin(parsed)
@@ -58,32 +54,14 @@ final class GitHubOriginGuard extends HttpOriginGuard {
     public ParsedUrl requireTarget(final HttpMethod method, final ParsedUrl url) {
         requireNonNull(method, "method");
         requireNonNull(url, "url");
-        if (isGraphql(method, url)) {
+        if (method == HttpMethod.POST && isUploadTarget(url)) {
             return url;
         }
-        if (method == HttpMethod.POST) {
-            return allowUploadPost(url);
-        }
-        return requireApiTarget(url);
+        return super.requireTarget(method, url);
     }
 
-    /**
-     * Allows {@code url} as a POST target: an uploads origin, a GHES {@code /api/uploads/} path, or an API target.
-     * {@code url} is already normalised, so a {@code .} or {@code ..} segment, literal or percent-encoded, has been
-     * resolved and cannot lead out of the checked prefix; the raw-URI overload checks dot segments itself.
-     *
-     * @param url absolute URL
-     * @return {@code url}
-     * @throws NullPointerException if {@code url} is {@code null}
-     * @throws io.github.piotr_janczukowicz.http.client.HttpOriginViolationException if {@code url} is not an allowed
-     *     target
-     */
-    ParsedUrl allowUploadPost(final ParsedUrl url) {
-        requireNonNull(url, "url");
-        if (isUploadsOrigin(url) || isGhesApiUploadsPath(url) || isConfiguredUploads(url)) {
-            return url;
-        }
-        return requireApiTarget(url);
+    private boolean isUploadTarget(final ParsedUrl url) {
+        return isUploadsOrigin(url) || isGhesApiUploadsPath(url) || isConfiguredUploads(url);
     }
 
     private boolean isUploadsOrigin(final ParsedUrl actual) {
@@ -109,12 +87,6 @@ final class GitHubOriginGuard extends HttpOriginGuard {
 
     private boolean isGhesApiUploadsPath(final ParsedUrl actual) {
         return !isOffOrigin(actual) && apiBase.isGhesUploadsPath(actual.encodedPath());
-    }
-
-    private boolean isGraphql(final HttpMethod method, final ParsedUrl url) {
-        return method == HttpMethod.POST
-                && !isOffOrigin(url)
-                && graphql.encodedPath().equals(url.encodedPath());
     }
 
     private @Nullable String uploadsHost() {

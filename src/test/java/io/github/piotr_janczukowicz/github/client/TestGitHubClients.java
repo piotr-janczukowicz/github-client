@@ -2,7 +2,9 @@ package io.github.piotr_janczukowicz.github.client;
 
 import io.github.piotr_janczukowicz.github.client.internal.ClientStacks;
 import io.github.piotr_janczukowicz.github.client.internal.DefaultGitHubClient;
+import io.github.piotr_janczukowicz.github.client.ratelimit.GitHubRateLimitDetector;
 import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProvider;
+import io.github.piotr_janczukowicz.http.client.internal.RetryingTransports;
 import io.github.piotr_janczukowicz.http.transport.HttpTransport;
 import io.github.piotr_janczukowicz.http.transport.RetryConfiguration;
 import io.github.piotr_janczukowicz.pagination.PaginationConfiguration;
@@ -122,9 +124,10 @@ public final class TestGitHubClients {
                         auth,
                         TestClients.USER_AGENT,
                         configuration,
-                        (delegate, retry, detector) -> ClientStacks.retrying(
+                        (delegate, retry, detector) -> RetryingTransports.create(
                                 delegate,
                                 retry,
+                                GitHubRateLimitDetector.INSTANCE,
                                 TestRetryingTransports.recordingAndAdvancing(sleeps, clock)::sleep,
                                 clock))
                 .build();

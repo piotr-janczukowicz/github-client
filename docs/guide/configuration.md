@@ -24,7 +24,7 @@ flavor and the release to reject a call that the configured product lacks before
 | Timeouts, proxy and TLS of the transport | OkHttp defaults of the library | Set what your network needs | The same |
 | `allowInsecureHttp` | `false` | Not needed | `true` for a plain `http` base URI on a host other than loopback |
 | Base URI | `https://api.github.com/` | Only for `https://api.SUBDOMAIN.ghe.com/` | Required: `https://HOST/api/v3/` |
-| `flavor` and `ghesVersion` | Unset: nothing is checked | Set `GHEC` for Enterprise Cloud, which shares the base URI with github.com | Required: `GHES` with the release 3.21 or 3.22 |
+| `flavor` and `ghesVersion` | Unset: nothing is checked, and `client.flavor()` reports the flavor the base URI implies | Set `GHEC` for Enterprise Cloud, which shares the base URI with github.com | Required: `GHES` with the release 3.21 or 3.22 |
 
 ```java
 // github.com: defaults

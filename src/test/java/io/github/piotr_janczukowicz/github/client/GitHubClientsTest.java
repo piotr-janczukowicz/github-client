@@ -104,7 +104,7 @@ class GitHubClientsTest {
         final GitHubClient client = GitHubClients.create(TestClients.auth(), TestClients.USER_AGENT, configuration);
 
         try (client) {
-            assertThat(client.flavor()).contains(GitHubFlavor.GHEC);
+            assertThat(client.flavor()).isEqualTo(GitHubFlavor.GHEC);
         }
     }
 
@@ -119,7 +119,7 @@ class GitHubClientsTest {
 
         try (client) {
             assertSoftly(softly -> {
-                softly.assertThat(client.flavor()).contains(GitHubFlavor.GHES);
+                softly.assertThat(client.flavor()).isEqualTo(GitHubFlavor.GHES);
                 softly.assertThat(client.ghesVersion()).contains(new GhesVersion(3, 22));
             });
         }
@@ -136,12 +136,12 @@ class GitHubClientsTest {
     }
 
     @Test
-    void create_shouldExposeNoFlavor_whenConfigurationHasNone() {
+    void create_shouldExposeTheFlavorOfTheBaseUri_whenConfigurationHasNone() {
         final GitHubClient client =
                 GitHubClients.create(TestClients.auth(), TestClients.USER_AGENT, GitHubClientConfiguration.defaults());
 
         try (client) {
-            assertThat(client.flavor()).isEmpty();
+            assertThat(client.flavor()).isEqualTo(GitHubFlavor.CLOUD);
         }
     }
 
@@ -153,7 +153,7 @@ class GitHubClientsTest {
                 GitHubClients.createTokenClient(TestClients.auth(), TestClients.USER_AGENT, configuration);
 
         try (client) {
-            assertThat(client.flavor()).contains(GitHubFlavor.CLOUD);
+            assertThat(client.flavor()).isEqualTo(GitHubFlavor.CLOUD);
         }
     }
 
@@ -189,6 +189,31 @@ class GitHubClientsTest {
         final Throwable thrown = catchThrowable(() -> GitHubClients.create(TestClients.auth(), " "));
 
         assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("userAgent");
+    }
+
+    @Test
+    void createTokenClient_shouldCloseTheTransport_whenTheUserAgentIsRefusedAfterTheTransportExists() {
+        final HttpTransport transport = HttpTransportMocks.mock();
+
+        final Throwable thrown = catchThrowable(() -> GitHubClients.createTokenClient(
+                transport, TestClients.auth(), " ", GitHubClientConfiguration.defaults()));
+
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("userAgent");
+        verify(transport).close();
+    }
+
+    @Test
+    void createTokenClient_shouldCloseTheTransport_whenThePlainHttpBaseIsRefused() {
+        final HttpTransport transport = HttpTransportMocks.mock();
+        final GitHubClientConfiguration plain = GitHubClientConfiguration.builder()
+                .baseUri(URI.create("http://ghe.example.test/api/v3/"))
+                .build();
+
+        final Throwable thrown = catchThrowable(
+                () -> GitHubClients.createTokenClient(transport, TestClients.auth(), TestClients.USER_AGENT, plain));
+
+        assertThat(thrown).isInstanceOf(IllegalStateException.class).hasMessageContaining("allowInsecureHttp");
+        verify(transport).close();
     }
 
     @Test

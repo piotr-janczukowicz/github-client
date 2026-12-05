@@ -2,6 +2,7 @@ package io.github.piotr_janczukowicz.github.client;
 
 import static io.github.piotr_janczukowicz.util.ValidationUtils.requireNonNull;
 
+import io.github.piotr_janczukowicz.github.client.internal.DefaultGitHubClient;
 import io.github.piotr_janczukowicz.github.client.internal.GitHubApiBase;
 import io.github.piotr_janczukowicz.github.json.GitHubJsonCodecs;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPage;
@@ -178,8 +179,12 @@ public final class GitHubCaller extends AbstractHttpCaller {
      * @param available flavors whose REST description carries the operation
      * @throws UnsupportedOperationException if a flavor is configured and is not in {@code available}
      */
+    // The client is not owned here; only its enforced flavor is read.
+    @SuppressWarnings("PMD.CloseResource")
     void requireFlavor(final GitHubFlavor... available) {
-        final Optional<GitHubFlavor> configured = client.flavor();
+        final Optional<GitHubFlavor> configured = client instanceof final DefaultGitHubClient standard
+                ? standard.enforcedFlavor()
+                : Optional.of(client.flavor());
         if (configured.isPresent() && !Arrays.asList(available).contains(configured.get())) {
             throw new UnsupportedOperationException("This operation is not available in the " + configured.get()
                     + " flavor of the GitHub REST API; it exists in: " + Arrays.toString(available));

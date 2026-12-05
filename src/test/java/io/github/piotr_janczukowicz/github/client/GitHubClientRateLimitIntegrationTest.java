@@ -86,6 +86,21 @@ class GitHubClientRateLimitIntegrationTest {
     }
 
     @Test
+    void lastRateLimit_shouldReportTheLatestQuotaOfAnyResource_whenNoResourceIsGiven() throws Exception {
+        HTTP.stub(GET, "/user", withQuota(status(OK).body(EMPTY_OBJECT), 4990));
+
+        try (HttpTransport transport = HttpTransports.create();
+                GitHubClient client = builder(transport).build()) {
+            assertThat(client.lastRateLimit()).isEmpty();
+
+            client.execute(HttpCall.get("/user"));
+
+            assertThat(client.lastRateLimit())
+                    .contains(client.lastRateLimit("core").orElseThrow());
+        }
+    }
+
+    @Test
     void lastRateLimit_shouldBeUpdated_whenResponseIsAnError() {
         HTTP.stub(GET, "/missing", withQuota(status(NOT_FOUND), 4000));
 

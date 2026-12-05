@@ -36,6 +36,10 @@ final class GitHubRateLimitTracker {
                 .ifPresent(quotas::observe);
     }
 
+    Optional<GitHubRateLimitSnapshot> last() {
+        return quotas.last();
+    }
+
     Optional<GitHubRateLimitSnapshot> last(final String resource) {
         return quotas.last(resource);
     }

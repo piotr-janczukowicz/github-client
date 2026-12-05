@@ -49,6 +49,21 @@ class GitHubRateLimitTrackerTest {
     }
 
     @Test
+    void last_shouldReturnTheLatestQuotaOfAnyResource_whenSeveralResourcesWereSeen() {
+        final GitHubRateLimitTracker tracker = new GitHubRateLimitTracker(null, CLOCK);
+
+        tracker.observe(headers("core", 90, WINDOW));
+        tracker.observe(headers("search", 20, WINDOW));
+
+        assertThat(tracker.last().orElseThrow().resource()).isEqualTo("search");
+    }
+
+    @Test
+    void last_shouldBeEmpty_whenNoQuotaWasSeen() {
+        assertThat(new GitHubRateLimitTracker(null, CLOCK).last()).isEmpty();
+    }
+
+    @Test
     void observe_shouldAcceptHigherRemaining_whenSameWindow() {
         final GitHubRateLimitTracker tracker = new GitHubRateLimitTracker(null, CLOCK);
 

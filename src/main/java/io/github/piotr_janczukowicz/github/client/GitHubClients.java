@@ -11,6 +11,7 @@ import io.github.piotr_janczukowicz.http.transport.HttpTransport;
 import io.github.piotr_janczukowicz.http.transport.HttpTransportConfiguration;
 import io.github.piotr_janczukowicz.http.transport.HttpTransports;
 import io.github.piotr_janczukowicz.http.transport.RetryingHttpTransport;
+import io.github.piotr_janczukowicz.util.IoUtils;
 
 /**
  * Factory for the default {@link GitHubClient}. Every client it creates owns its transport, which is closed with the
@@ -119,9 +120,23 @@ public final class GitHubClients {
         requireNonNull(auth, "auth");
         HttpUserAgents.requireValid(userAgent);
         requireNonNull(configuration, CONFIGURATION_PARAMETER);
-        final HttpTransport base = HttpTransports.create(configuration.transport());
-        return DefaultGitHubClient.builder(ClientStacks.retrying(base, configuration.retry()), configuration, auth)
-                .userAgent(userAgent)
-                .build();
+        return createTokenClient(HttpTransports.create(configuration.transport()), auth, userAgent, configuration);
+    }
+
+    static GitHubClient createTokenClient(
+            final HttpTransport base,
+            final AuthenticationProvider auth,
+            final String userAgent,
+            final GitHubClientConfiguration configuration) {
+        final DefaultGitHubClient.Builder builder;
+        try {
+            builder = DefaultGitHubClient.builder(
+                            ClientStacks.retrying(base, configuration.retry()), configuration, auth)
+                    .userAgent(userAgent);
+        } catch (final RuntimeException refused) {
+            IoUtils.closeSuppressing(base, refused);
+            throw refused;
+        }
+        return builder.build();
     }
 }

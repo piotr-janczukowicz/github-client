@@ -25,7 +25,7 @@ class GitHubOriginGuardTest {
     void constructor_shouldThrow_whenBaseUriNull() {
         final Throwable thrown = catchThrowable(() -> new GitHubOriginGuard(null));
 
-        assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("baseUri");
+        assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("uri");
     }
 
     @Test
@@ -34,7 +34,7 @@ class GitHubOriginGuardTest {
 
         final Throwable thrown = catchThrowable(() -> new GitHubOriginGuard(bad));
 
-        assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("scheme");
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("baseUri");
     }
 
     @Test
@@ -46,7 +46,7 @@ class GitHubOriginGuardTest {
         assertThat(thrown)
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("baseUri")
-                .hasMessageContaining("http");
+                .hasMessageContaining("HTTP");
     }
 
     @Test

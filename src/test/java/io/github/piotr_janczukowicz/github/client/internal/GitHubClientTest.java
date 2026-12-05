@@ -670,19 +670,19 @@ class GitHubClientTest {
     }
 
     @Test
-    void flavor_shouldBeEmpty_whenBuilderFlavorNotSet() {
-        final GitHubClient client = DefaultGitHubClient.builder(transport, configuration(), TestClients.auth())
+    void enforcedFlavor_shouldBeEmpty_whenBuilderFlavorNotSet() {
+        final DefaultGitHubClient client = DefaultGitHubClient.builder(transport, configuration(), TestClients.auth())
                 .userAgent(TestClients.USER_AGENT)
                 .build();
 
-        assertThat(client.flavor()).isEmpty();
+        assertThat(client.enforcedFlavor()).isEmpty();
     }
 
     @Test
     void flavor_shouldReturnBuilderFlavor_whenSet() {
         final GitHubClient client = TestGitHubClients.flavored(transport, GitHubFlavor.GHEC);
 
-        assertThat(client.flavor()).contains(GitHubFlavor.GHEC);
+        assertThat(client.flavor()).isEqualTo(GitHubFlavor.GHEC);
     }
 
     @Test
