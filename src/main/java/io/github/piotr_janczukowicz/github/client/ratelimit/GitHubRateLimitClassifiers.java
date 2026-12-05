@@ -8,6 +8,7 @@ import io.github.piotr_janczukowicz.github.json.GitHubJsonCodecs;
 import io.github.piotr_janczukowicz.http.HttpErrorBodies;
 import io.github.piotr_janczukowicz.http.HttpResponse;
 import io.github.piotr_janczukowicz.http.HttpStatus;
+import io.github.piotr_janczukowicz.http.client.internal.RateLimitHeaders;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -97,7 +98,7 @@ final class GitHubRateLimitClassifiers {
      * @return {@code true} when remaining parses to {@code 0}
      */
     static boolean isRemainingZero(final HttpResponse response) {
-        return response.headers().getInt(GitHubHeaders.RATE_LIMIT_REMAINING).orElse(1) == 0;
+        return RateLimitHeaders.isSpent(response.headers(), GitHubHeaders.RATE_LIMIT_REMAINING);
     }
 
     /**

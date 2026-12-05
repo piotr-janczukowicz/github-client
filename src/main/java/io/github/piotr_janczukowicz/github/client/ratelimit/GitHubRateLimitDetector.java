@@ -59,6 +59,7 @@ public enum GitHubRateLimitDetector implements RateLimitDetector {
     INSTANCE;
 
     private static final String REQUEST_PARAMETER = "request";
+    private static final String CLOCK_PARAMETER = "clock";
     private static final String CORE = "core";
     private static final String SEARCH = "search";
     private static final String CODE_SEARCH = "code_search";
@@ -128,7 +129,7 @@ public enum GitHubRateLimitDetector implements RateLimitDetector {
     public Optional<RateLimitSignal> detectSpent(
             final HttpResponse response, final HttpRequest request, final Clock clock) {
         requireNonNull(request, REQUEST_PARAMETER);
-        requireNonNull(clock, "clock");
+        requireNonNull(clock, CLOCK_PARAMETER);
         final int status = response.statusCode();
         if (status < FIRST_SUCCESS || status >= FIRST_ERROR || !GitHubRateLimitClassifiers.isRemainingZero(response)) {
             return Optional.empty();

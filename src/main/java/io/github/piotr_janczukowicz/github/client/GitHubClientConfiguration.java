@@ -6,9 +6,9 @@ import static io.github.piotr_janczukowicz.util.ValidationUtils.requireNonNull;
 import io.github.piotr_janczukowicz.github.GitHubHeaders;
 import io.github.piotr_janczukowicz.github.client.internal.GitHubTargetChecks;
 import io.github.piotr_janczukowicz.github.client.ratelimit.GitHubRateLimitListener;
-import io.github.piotr_janczukowicz.http.HttpHeaderNames;
 import io.github.piotr_janczukowicz.http.HttpHeaders;
 import io.github.piotr_janczukowicz.http.client.HttpCallObserver;
+import io.github.piotr_janczukowicz.http.client.internal.ClientSettings;
 import io.github.piotr_janczukowicz.http.client.internal.RateLimitSettings;
 import io.github.piotr_janczukowicz.http.transport.ConditionalCacheConfiguration;
 import io.github.piotr_janczukowicz.http.transport.HttpTransportConfiguration;
@@ -439,15 +439,12 @@ public final class GitHubClientConfiguration {
         }
 
         private static void requireOwnHeaders(final HttpHeaders defaultHeaders) {
-            if (defaultHeaders.get(GitHubHeaders.API_VERSION).isPresent()) {
-                throw new IllegalArgumentException("defaultHeaders must not set " + GitHubHeaders.API_VERSION
-                        + ": the client always sends " + GitHubClient.API_VERSION
-                        + ", the version its models and endpoints were written for");
-            }
-            if (defaultHeaders.get(HttpHeaderNames.USER_AGENT).isPresent()) {
-                throw new IllegalArgumentException("defaultHeaders must not set " + HttpHeaderNames.USER_AGENT
-                        + ": it is an argument of the client");
-            }
+            ClientSettings.requireNoHeader(
+                    defaultHeaders,
+                    GitHubHeaders.API_VERSION,
+                    "the client always sends " + GitHubClient.API_VERSION
+                            + ", the version its models and endpoints were written for");
+            ClientSettings.requireNoUserAgent(defaultHeaders);
         }
     }
 }
