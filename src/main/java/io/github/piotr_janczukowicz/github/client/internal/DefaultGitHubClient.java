@@ -115,8 +115,8 @@ public final class DefaultGitHubClient extends HttpClient implements GitHubClien
     }
 
     @Override
-    public Optional<GitHubRateLimitSnapshot> lastRateLimit(final String resource) {
-        return rateLimits.last(resource);
+    public Optional<GitHubRateLimitSnapshot> lastRateLimit(final String name) {
+        return rateLimits.last(name);
     }
 
     @Override

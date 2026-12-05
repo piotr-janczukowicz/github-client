@@ -40,8 +40,8 @@ final class GitHubRateLimitTracker {
         return quotas.last();
     }
 
-    Optional<GitHubRateLimitSnapshot> last(final String resource) {
-        return quotas.last(resource);
+    Optional<GitHubRateLimitSnapshot> last(final String name) {
+        return quotas.last(name);
     }
 
     Map<String, GitHubRateLimitSnapshot> all() {

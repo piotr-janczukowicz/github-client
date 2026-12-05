@@ -86,11 +86,11 @@ public sealed interface GitHubClient extends HttpClientExecutor, AutoCloseable p
      * was first observed: a response that repeats the stored quota does not replace the snapshot. The client already
      * waits for and blocks on rate limits; use these values for monitoring and budgeting, not to pace calls yourself.
      *
-     * @param resource rate-limit resource such as {@code core}, {@code search} or {@code graphql}
+     * @param name rate-limit resource such as {@code core}, {@code search} or {@code graphql}
      * @return latest snapshot, or empty
      * @throws NullPointerException if {@code resource} is {@code null}
      */
-    Optional<GitHubRateLimitSnapshot> lastRateLimit(String resource);
+    Optional<GitHubRateLimitSnapshot> lastRateLimit(String name);
 
     /**
      * Latest quota per resource seen so far; see {@link #lastRateLimit(String)}. The client already waits for and
