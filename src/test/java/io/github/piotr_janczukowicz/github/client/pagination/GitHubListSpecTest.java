@@ -13,11 +13,15 @@ import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKind;
 import io.github.piotr_janczukowicz.github.pagination.GitHubSearchEnvelope;
 import io.github.piotr_janczukowicz.github.pagination.GitHubSinceRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubTaskCounts;
+import io.github.piotr_janczukowicz.http.HttpResponse;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
+import io.github.piotr_janczukowicz.json.JsonCodec;
 import io.github.piotr_janczukowicz.json.JsonDecodeException;
 import io.github.piotr_janczukowicz.json.JsonType;
 import io.github.piotr_janczukowicz.json.JsonTypes;
 import io.github.piotr_janczukowicz.pagination.PaginationConfiguration;
+import io.github.piotr_janczukowicz.pagination.internal.PageBody;
+import io.github.piotr_janczukowicz.pagination.internal.PageDecoder;
 import io.github.piotr_janczukowicz.test.TestClients;
 import io.github.piotr_janczukowicz.test.http.HttpResponses;
 import io.github.piotr_janczukowicz.test.http.ScriptedTransport;
@@ -399,4 +403,24 @@ class GitHubListSpecTest {
     }
 
     record Wrapper(List<String> items, Integer total) {}
+
+    @Test
+    void withoutDetail_shouldKeepTheNoContentOfTheDecoder_whenTheDecoderReadsATotalFromIt() {
+        final PageDecoder<String, Void> source = new PageDecoder<>() {
+            @Override
+            public PageBody<String, Void> decode(final HttpResponse response, final JsonCodec codec) {
+                return PageBody.empty();
+            }
+
+            @Override
+            public PageBody<String, Void> noContent(final HttpResponse response) {
+                return new PageBody<>(List.of(), 7, null);
+            }
+        };
+
+        final PageDecoder<String, GitHubPageDetail<String>> adapted = GitHubListSpec.withoutDetail(source);
+
+        assertThat(adapted.noContent(HttpResponses.response(204, null)).totalCount())
+                .isEqualTo(7);
+    }
 }

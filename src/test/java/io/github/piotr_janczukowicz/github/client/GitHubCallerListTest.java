@@ -427,6 +427,21 @@ class GitHubCallerListTest {
     }
 
     @Test
+    void search_shouldReportAnEmptyEnvelope_whenTheAnswerIsNoContent() throws IOException {
+        final ScriptedTransport script = ScriptedTransport.replying(HttpResponses.response(204, null));
+
+        final GitHubPage<String> first = search(script, GitHubPageRequest.byPage());
+
+        assertSoftly(softly -> {
+            softly.assertThat(first.totalCount()).isZero();
+            softly.assertThat(first.isIncomplete()).isFalse();
+            softly.assertThat(first.searchResponse()).isNotNull();
+            softly.assertThat(first.searchResponse().items()).isEmpty();
+            softly.assertThat(first.searchResponse().totalCount()).isZero();
+        });
+    }
+
+    @Test
     void list_shouldWalkByTheBody_whenTheRequestIsAStartIndex() throws IOException {
         final ScriptedTransport script =
                 ScriptedTransport.replying(page(scim(5, "a", "b")), page(scim(5, "c", "d")), page(scim(5, "e")));

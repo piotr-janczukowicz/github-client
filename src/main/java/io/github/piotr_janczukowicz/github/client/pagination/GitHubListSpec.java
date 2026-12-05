@@ -12,6 +12,7 @@ import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKind;
 import io.github.piotr_janczukowicz.github.pagination.GitHubSearchEnvelope;
 import io.github.piotr_janczukowicz.github.pagination.GitHubStartIndexRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubTaskCounts;
+import io.github.piotr_janczukowicz.http.HttpResponse;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
 import io.github.piotr_janczukowicz.http.client.HttpClientExecutor;
 import io.github.piotr_janczukowicz.json.JsonCodec;
@@ -291,10 +292,17 @@ public final class GitHubListSpec<T> {
             final JsonType<R> type, final Function<R, GitHubSearchEnvelope<T>> envelope) {
         requireNonNull(type, "type");
         requireNonNull(envelope, "envelope");
-        final PageDecoder<T, GitHubPageDetail<T>> decoder = (response, codec) -> {
-            final R body = codec.decode(response.requireBodyBytes(), type);
-            final GitHubSearchEnvelope<T> page = requireNonNull(envelope.apply(body), "envelope");
-            return new PageBody<>(page.items(), page.totalCount(), new GitHubPageDetail.Search<>(page));
+        final PageDecoder<T, GitHubPageDetail<T>> decoder = new PageDecoder<>() {
+            @Override
+            public PageBody<T, GitHubPageDetail<T>> decode(final HttpResponse response, final JsonCodec codec) {
+                final R body = codec.decode(response.requireBodyBytes(), type);
+                return searchBody(requireNonNull(envelope.apply(body), "envelope"));
+            }
+
+            @Override
+            public PageBody<T, GitHubPageDetail<T>> noContent(final HttpResponse response) {
+                return searchBody(new GitHubSearchEnvelope<>(0, false, List.of(), null, null));
+            }
         };
         return of(Set.of(GitHubPageRequestKind.PAGE), decoder, true);
     }
@@ -383,6 +391,20 @@ public final class GitHubListSpec<T> {
                 this::page);
     }
 
+    static <T> PageDecoder<T, GitHubPageDetail<T>> withoutDetail(final PageDecoder<T, Void> decoder) {
+        return new PageDecoder<>() {
+            @Override
+            public PageBody<T, GitHubPageDetail<T>> decode(final HttpResponse response, final JsonCodec codec) {
+                return dropDetail(decoder.decode(response, codec));
+            }
+
+            @Override
+            public PageBody<T, GitHubPageDetail<T>> noContent(final HttpResponse response) {
+                return dropDetail(decoder.noContent(response));
+            }
+        };
+    }
+
     private GitHubPageRequest effective(final GitHubPageRequest request) {
         final boolean isStartIndexOnly = shape.allowedKinds().equals(Set.of(GitHubPageRequestKind.START_INDEX));
         return isStartIndexOnly && request instanceof GitHubNoneRequest ? GitHubStartIndexRequest.first() : request;
@@ -441,10 +463,11 @@ public final class GitHubListSpec<T> {
                 hasSearchCap);
     }
 
-    private static <T> PageDecoder<T, GitHubPageDetail<T>> withoutDetail(final PageDecoder<T, Void> decoder) {
-        return (response, codec) -> {
-            final PageBody<T, Void> body = decoder.decode(response, codec);
-            return new PageBody<>(body.items(), body.totalCount(), null);
-        };
+    private static <T> PageBody<T, GitHubPageDetail<T>> searchBody(final GitHubSearchEnvelope<T> envelope) {
+        return new PageBody<>(envelope.items(), envelope.totalCount(), new GitHubPageDetail.Search<>(envelope));
+    }
+
+    private static <T> PageBody<T, GitHubPageDetail<T>> dropDetail(final PageBody<T, Void> body) {
+        return new PageBody<>(body.items(), body.totalCount(), null);
     }
 }
