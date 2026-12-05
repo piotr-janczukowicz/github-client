@@ -26,7 +26,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import io.github.piotr_janczukowicz.github.client.pagination.GitHubListSpec;
 import io.github.piotr_janczukowicz.github.pagination.GitHubIssueSearchType;
 import io.github.piotr_janczukowicz.github.pagination.GitHubLexicalFallbackReason;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPage;

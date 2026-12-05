@@ -1,6 +1,5 @@
 package io.github.piotr_janczukowicz.github.client;
 
-import io.github.piotr_janczukowicz.github.client.pagination.GitHubListSpec;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPage;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequest;
 import io.github.piotr_janczukowicz.http.client.HttpCall;

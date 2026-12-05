@@ -15,7 +15,6 @@ module io.github.piotr_janczukowicz.githubclient {
     exports io.github.piotr_janczukowicz.github.client.exception;
     exports io.github.piotr_janczukowicz.github.client.internal to
             io.github.piotr_janczukowicz.githubrestclient;
-    exports io.github.piotr_janczukowicz.github.client.pagination;
     exports io.github.piotr_janczukowicz.github.client.ratelimit;
     exports io.github.piotr_janczukowicz.github.json;
     exports io.github.piotr_janczukowicz.github.pagination;

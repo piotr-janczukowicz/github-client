@@ -1,8 +1,7 @@
-package io.github.piotr_janczukowicz.github.client.pagination;
+package io.github.piotr_janczukowicz.github.client;
 
 import static io.github.piotr_janczukowicz.util.ValidationUtils.requireNonNull;
 
-import io.github.piotr_janczukowicz.github.client.internal.GitHubListQueries;
 import io.github.piotr_janczukowicz.github.pagination.GitHubIssueSearchType;
 import io.github.piotr_janczukowicz.github.pagination.GitHubLexicalFallbackReason;
 import io.github.piotr_janczukowicz.github.pagination.GitHubNoneRequest;
@@ -28,7 +27,6 @@ import io.github.piotr_janczukowicz.pagination.internal.NextPages;
 import io.github.piotr_janczukowicz.pagination.internal.PageBody;
 import io.github.piotr_janczukowicz.pagination.internal.PageDecoder;
 import io.github.piotr_janczukowicz.pagination.internal.PageDecoders;
-import io.github.piotr_janczukowicz.pagination.internal.PageTarget;
 import io.github.piotr_janczukowicz.util.ListUtils;
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -333,7 +331,7 @@ public final class GitHubListSpec<T> {
      *
      * @return the kinds; the set cannot be changed
      */
-    public Set<GitHubPageRequestKind> allowedKinds() {
+    Set<GitHubPageRequestKind> allowedKinds() {
         return shape.allowedKinds();
     }
 
@@ -345,7 +343,7 @@ public final class GitHubListSpec<T> {
      * @throws IllegalArgumentException if the endpoint does not accept this kind of request, or the request names a
      *     page size and the endpoint takes none
      */
-    public void requireSupported(final GitHubPageRequest request) {
+    void requireSupported(final GitHubPageRequest request) {
         shape.requireSupported(
                 GitHubPageRequestKind.of(requireNonNull(request, "request")),
                 request.perPage().isPresent());
@@ -367,24 +365,22 @@ public final class GitHubListSpec<T> {
      *     maximum of the list, or the query already holds a parameter that the request sets
      * @throws IOException if a request fails
      */
-    public GitHubPage<T> firstPage(
+    GitHubPage<T> firstPage(
             final HttpClientExecutor executor,
             final JsonCodec codec,
             final PaginationConfiguration pagination,
             final HttpCall call,
             final GitHubPageRequest request)
             throws IOException {
-        requireNonNull(executor, "executor");
-        requireNonNull(codec, "codec");
-        requireNonNull(pagination, "pagination");
-        final PageTarget target = PageTarget.of(call);
-        requireSupported(request);
+        requireNonNull(request, "request");
         final GitHubPageRequest effective = effective(request);
         return ListWalks.start(
                 executor,
                 codec,
                 pagination,
-                target,
+                call,
+                GitHubPageRequestKind.of(request),
+                request.perPage().isPresent(),
                 GitHubListQueries.queryOf(effective),
                 shape,
                 next(effective),

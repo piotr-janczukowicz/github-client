@@ -10,7 +10,6 @@ import static io.github.piotr_janczukowicz.test.http.StubHttpServer.status;
 import static io.github.piotr_janczukowicz.test.support.GitHubClientWireMockSupport.client;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.piotr_janczukowicz.github.client.pagination.GitHubListSpec;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequest;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequestKind;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
