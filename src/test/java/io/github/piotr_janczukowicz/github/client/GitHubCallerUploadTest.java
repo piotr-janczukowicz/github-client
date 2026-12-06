@@ -7,6 +7,8 @@ import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import io.github.piotr_janczukowicz.http.HttpBody;
 import io.github.piotr_janczukowicz.http.HttpMethod;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
+import io.github.piotr_janczukowicz.http.client.HttpOriginViolationException;
+import io.github.piotr_janczukowicz.http.transport.HttpTransport;
 import io.github.piotr_janczukowicz.test.TestClients;
 import io.github.piotr_janczukowicz.test.TestHosts;
 import io.github.piotr_janczukowicz.test.http.HttpTransportMocks;
@@ -14,9 +16,11 @@ import io.github.piotr_janczukowicz.testsupport.UnitTest;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @UnitTest
 class GitHubCallerUploadTest {
@@ -98,5 +102,79 @@ class GitHubCallerUploadTest {
 
     private static GitHubCaller caller(final URI base) {
         return GitHubCaller.of(TestClients.client(base, HttpTransportMocks.mock()));
+    }
+
+    @Test
+    void uploadCall_shouldKeepReadOnly_whenTheCallIsReadOnly() {
+        final GitHubCaller caller = caller(URI.create("https://api.github.com/"));
+        final HttpCall post = HttpCall.of(HttpMethod.POST, ASSETS);
+        final HttpCall call =
+                new HttpCall(post.method(), post.target(), post.query(), post.headers(), post.body(), true);
+
+        assertSoftly(softly -> {
+            softly.assertThat(caller.uploadCall(call).readOnly()).isTrue();
+            softly.assertThat(caller.uploadCall(HttpCall.of(HttpMethod.POST, ASSETS))
+                            .readOnly())
+                    .isFalse();
+        });
+    }
+
+    @Test
+    void uploadCall_shouldResolveBelowTheConfiguredPath_whenUploadsUriHasNoTrailingSlash() {
+        final GitHubCaller caller = proxiedCaller("http://localhost:9090/uploads");
+
+        final HttpCall uploads = caller.uploadCall(HttpCall.of(HttpMethod.POST, ASSETS));
+
+        assertThat(uploads.target())
+                .isEqualTo(new HttpCall.AbsoluteUri(URI.create("http://localhost:9090/uploads" + ASSETS)));
+    }
+
+    @Test
+    void execute_shouldAcceptThePost_whenItTargetsBelowTheConfiguredUploadsPath() {
+        final HttpTransport transport = HttpTransportMocks.mock();
+        final GitHubClient client = proxiedClient("http://localhost:9090/uploads", transport);
+        final HttpCall call = HttpCall.of(HttpMethod.POST, URI.create("http://localhost:9090/uploads/a.zip"));
+
+        final Throwable thrown = catchThrowable(() -> client.execute(call, Set.of(200), false));
+
+        assertThat(thrown).isNotInstanceOf(HttpOriginViolationException.class);
+    }
+
+    @Test
+    void execute_shouldRefuseThePost_whenItsPathOnlySharesAPrefixWithTheConfiguredUploadsPath() {
+        final GitHubClient client = proxiedClient("http://localhost:9090/uploads", HttpTransportMocks.mock());
+        final HttpCall call = HttpCall.of(HttpMethod.POST, URI.create("http://localhost:9090/uploadsX/a.zip"));
+
+        final Throwable thrown = catchThrowable(() -> client.execute(call, Set.of(200), false));
+
+        assertThat(thrown).isInstanceOf(HttpOriginViolationException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "http://localhost:9090/uploads?x=1",
+                "http://localhost:9090/uploads#f",
+                "http://user@localhost:9090/uploads"
+            })
+    void build_shouldThrow_whenUploadsUriCarriesUserInfoAQueryOrAFragment(final String uploads) {
+        final GitHubClientConfiguration.Builder builder =
+                GitHubClientConfiguration.builder().uploadsUri(URI.create(uploads));
+
+        final Throwable thrown = catchThrowable(builder::build);
+
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("uploadsUri");
+    }
+
+    private static GitHubCaller proxiedCaller(final String uploads) {
+        return GitHubCaller.of(proxiedClient(uploads, HttpTransportMocks.mock()));
+    }
+
+    private static GitHubClient proxiedClient(final String uploads, final HttpTransport transport) {
+        final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
+                .baseUri(URI.create("http://localhost:8080/"))
+                .uploadsUri(URI.create(uploads))
+                .build();
+        return TestGitHubClients.defaultStack(transport, configuration);
     }
 }

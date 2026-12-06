@@ -5,7 +5,7 @@
   <parent>
     <groupId>io.github.piotr-janczukowicz</groupId>
     <artifactId>common-parent</artifactId>
-    <version>18</version>
+    <version>19</version>
     <relativePath/>
   </parent>
 
@@ -18,9 +18,9 @@
   <url>https://github.com/piotr-janczukowicz/github-client</url>
 
   <properties>
-    <common-core.version>9</common-core.version>
+    <common-core.version>10</common-core.version>
     <junit.parallel.enabled>true</junit.parallel.enabled>
-    <test.module.args>--add-modules jdk.httpserver --add-reads io.github.piotr_janczukowicz.githubclient=jdk.httpserver --add-opens io.github.piotr_janczukowicz.githubclient/io.github.piotr_janczukowicz.test.support=common.core --add-opens io.github.piotr_janczukowicz.githubclient/io.github.piotr_janczukowicz.test=ALL-UNNAMED --add-opens io.github.piotr_janczukowicz.githubclient/io.github.piotr_janczukowicz.test.model=tools.jackson.databind,ALL-UNNAMED</test.module.args>
+    <test.module.args>--add-modules jdk.httpserver --add-reads io.github.piotr_janczukowicz.githubclient=jdk.httpserver --add-opens io.github.piotr_janczukowicz.githubclient/io.github.piotr_janczukowicz.architecture=common.core --add-opens io.github.piotr_janczukowicz.githubclient/io.github.piotr_janczukowicz.test=ALL-UNNAMED --add-opens io.github.piotr_janczukowicz.githubclient/io.github.piotr_janczukowicz.test.model=tools.jackson.databind,ALL-UNNAMED</test.module.args>
   </properties>
 
   <dependencies>
@@ -36,19 +36,9 @@
       <scope>compile</scope>
     </dependency>
     <dependency>
-      <groupId>com.squareup.okhttp3</groupId>
-      <artifactId>okhttp-jvm</artifactId>
-      <scope>compile</scope>
-    </dependency>
-    <dependency>
       <groupId>org.slf4j</groupId>
       <artifactId>slf4j-api</artifactId>
       <scope>compile</scope>
-    </dependency>
-    <dependency>
-      <groupId>io.soabase.record-builder</groupId>
-      <artifactId>record-builder-core</artifactId>
-      <scope>provided</scope>
     </dependency>
     <dependency>
       <groupId>io.github.piotr-janczukowicz</groupId>
@@ -114,27 +104,4 @@
       </plugin>
     </plugins>
   </build>
-
-  <profiles>
-    <profile>
-      <id>smoke</id>
-      <properties>
-        <jacoco.skip>true</jacoco.skip>
-      </properties>
-      <build>
-        <plugins>
-          <plugin>
-            <groupId>org.apache.maven.plugins</groupId>
-            <artifactId>maven-failsafe-plugin</artifactId>
-            <configuration>
-              <groups combine.self="override">smoke</groups>
-              <includes combine.children="override">
-                <include>**/smoke/*SmokeIT.java</include>
-              </includes>
-            </configuration>
-          </plugin>
-        </plugins>
-      </build>
-    </profile>
-  </profiles>
 </project>

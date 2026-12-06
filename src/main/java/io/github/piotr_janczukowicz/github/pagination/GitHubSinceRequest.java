@@ -2,26 +2,19 @@ package io.github.piotr_janczukowicz.github.pagination;
 
 import static io.github.piotr_janczukowicz.util.ValidationUtils.requireAtLeast;
 
-import java.util.Map;
-import java.util.OptionalInt;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Since-id pagination token.
  *
- * @param since since id to start after, or {@code null} for the first page
- * @param perPage explicit per-page size, or {@code null} to take it from the client configuration; read it as
- *     {@link #explicitPerPage()}
+ * @param since id to start after, or {@code null} for the first page
+ * @param pageSize the page size, or {@code null} to use the configured one; GitHub accepts at most 100
  */
 public record GitHubSinceRequest(
-        @Nullable Long since, @Nullable Integer perPage) implements GitHubPageRequest {
-
-    public static final String SINCE_PARAM = "since";
+        @Nullable Long since, @Nullable Integer pageSize) implements GitHubPageRequest {
 
     public GitHubSinceRequest {
-        if (perPage != null) {
-            requireAtLeast(perPage, 1, "perPage");
-        }
+        requireAtLeast(pageSize, 1, "pageSize");
     }
 
     /**
@@ -47,7 +40,7 @@ public record GitHubSinceRequest(
     /**
      * Since-based pagination with since id; per-page size comes from client configuration at bind.
      *
-     * @param since user id to start after
+     * @param since id to start after
      * @return since request
      */
     public static GitHubSinceRequest of(final long since) {
@@ -57,29 +50,12 @@ public record GitHubSinceRequest(
     /**
      * Since-based pagination with explicit since id and per-page size.
      *
-     * @param since user id to start after
+     * @param since id to start after
      * @param perPage items per page
      * @return since request
      * @throws IllegalArgumentException if {@code perPage} is invalid
      */
     public static GitHubSinceRequest of(final long since, final int perPage) {
         return new GitHubSinceRequest(since, perPage);
-    }
-
-    @Override
-    public OptionalInt explicitPerPage() {
-        return perPage == null ? OptionalInt.empty() : OptionalInt.of(perPage);
-    }
-
-    /**
-     * Writes {@code since} when present.
-     *
-     * @param query mutable query map
-     */
-    @Override
-    public void addQuery(final Map<String, String> query) {
-        if (since != null) {
-            query.put(SINCE_PARAM, String.valueOf(since));
-        }
     }
 }

@@ -2,12 +2,9 @@ package io.github.piotr_janczukowicz.github.pagination;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
-import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import io.github.piotr_janczukowicz.testsupport.UnitTest;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -20,47 +17,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 class GitHubPageRequestTest {
 
     @Test
-    void none_shouldOmitPaginationQuery_whenCreated() {
-        final GitHubPageRequest request = GitHubPageRequest.none();
-
-        assertThat(request.explicitPerPage()).isEmpty();
-    }
-
-    @Test
-    void putQueryParameters_shouldWriteNothing_whenGitHubNoneRequest() {
-        final Map<String, String> query = new LinkedHashMap<>();
-
-        GitHubPageRequest.none().addQuery(query);
-
-        assertThat(query).isEmpty();
-    }
-
-    @Test
-    void byPage_shouldCreateFirstPage_whenPerPageOmitted() {
-        final GitHubPageNumberRequest request = (GitHubPageNumberRequest) GitHubPageRequest.byPage();
-
-        assertSoftly(softly -> {
-            softly.assertThat(request.page()).isEqualTo(1);
-            softly.assertThat(request.explicitPerPage()).isEmpty();
-        });
-    }
-
-    @Test
-    void of_shouldCreatePageRequest_whenPageAndPerPageProvided() {
-        final GitHubPageNumberRequest request = GitHubPageNumberRequest.of(2, 50);
-
-        assertSoftly(softly -> {
-            softly.assertThat(request.page()).isEqualTo(2);
-            softly.assertThat(request.explicitPerPage()).hasValue(50);
-        });
-    }
-
-    @ParameterizedTest
-    @MethodSource("invalidPages")
-    void factories_shouldThrow_whenPageBelowOne(final ThrowingCallable call) {
-        final Throwable thrown = catchThrowable(call);
-
-        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("page");
+    void none_shouldBeTheNoneRequest_whenCreated() {
+        assertThat(GitHubPageRequestKind.of(GitHubPageRequest.none())).isEqualTo(GitHubPageRequestKind.NONE);
     }
 
     @ParameterizedTest
@@ -68,7 +26,7 @@ class GitHubPageRequestTest {
     void factories_shouldThrow_whenPerPageBelowOne(final ThrowingCallable call) {
         final Throwable thrown = catchThrowable(call);
 
-        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("perPage");
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("pageSize");
     }
 
     @Test
@@ -77,7 +35,7 @@ class GitHubPageRequestTest {
 
         assertSoftly(softly -> {
             softly.assertThat(request.since()).isEqualTo(100L);
-            softly.assertThat(request.explicitPerPage()).hasValue(20);
+            softly.assertThat(request.pageSize()).isEqualTo(20);
         });
     }
 
@@ -87,7 +45,7 @@ class GitHubPageRequestTest {
 
         assertSoftly(softly -> {
             softly.assertThat(request.since()).isNull();
-            softly.assertThat(request.explicitPerPage()).hasValue(15);
+            softly.assertThat(request.pageSize()).isEqualTo(15);
         });
     }
 
@@ -97,35 +55,8 @@ class GitHubPageRequestTest {
 
         assertSoftly(softly -> {
             softly.assertThat(request.since()).isNull();
-            softly.assertThat(request.explicitPerPage()).isEmpty();
+            softly.assertThat(request.pageSize()).isNull();
         });
-    }
-
-    @Test
-    void putQueryParameters_shouldWritePage_whenPageRequest() {
-        final Map<String, String> query = new LinkedHashMap<>();
-
-        GitHubPageNumberRequest.of(3, 10).addQuery(query);
-
-        assertThat(query).containsExactly(entry("page", "3"));
-    }
-
-    @Test
-    void putQueryParameters_shouldWriteSince_whenSincePresent() {
-        final Map<String, String> query = new LinkedHashMap<>();
-
-        GitHubSinceRequest.of(9L).addQuery(query);
-
-        assertThat(query).containsExactly(entry("since", "9"));
-    }
-
-    @Test
-    void putQueryParameters_shouldWriteNothing_whenSinceOmitted() {
-        final Map<String, String> query = new LinkedHashMap<>();
-
-        GitHubPageRequest.bySince().addQuery(query);
-
-        assertThat(query).isEmpty();
     }
 
     @Test
@@ -133,9 +64,9 @@ class GitHubPageRequestTest {
         final GitHubCursorRequest request = GitHubCursorRequest.of(10);
 
         assertSoftly(softly -> {
-            softly.assertThat(request.beforeCursor()).isEmpty();
-            softly.assertThat(request.afterCursor()).isEmpty();
-            softly.assertThat(request.explicitPerPage()).hasValue(10);
+            softly.assertThat(request.before()).isNull();
+            softly.assertThat(request.after()).isNull();
+            softly.assertThat(request.pageSize()).isEqualTo(10);
         });
     }
 
@@ -144,9 +75,9 @@ class GitHubPageRequestTest {
         final GitHubCursorRequest request = GitHubCursorRequest.unpositioned();
 
         assertSoftly(softly -> {
-            softly.assertThat(request.beforeCursor()).isEmpty();
-            softly.assertThat(request.afterCursor()).isEmpty();
-            softly.assertThat(request.explicitPerPage()).isEmpty();
+            softly.assertThat(request.before()).isNull();
+            softly.assertThat(request.after()).isNull();
+            softly.assertThat(request.pageSize()).isNull();
         });
     }
 
@@ -155,27 +86,30 @@ class GitHubPageRequestTest {
         final GitHubDeliveryCursorRequest request = GitHubDeliveryCursorRequest.of(10);
 
         assertSoftly(softly -> {
-            softly.assertThat(request.cursorValue()).isEmpty();
-            softly.assertThat(request.explicitPerPage()).hasValue(10);
+            softly.assertThat(request.cursor()).isNull();
+            softly.assertThat(request.pageSize()).isEqualTo(10);
         });
     }
 
     @Test
-    void after_shouldWriteAfter_whenCursorPresent() {
-        final Map<String, String> query = new LinkedHashMap<>();
+    void after_shouldCreateRequest_whenAfterAndPerPageProvided() {
+        final GitHubCursorRequest request = GitHubCursorRequest.after("token", 20);
 
-        GitHubCursorRequest.after("token").addQuery(query);
-
-        assertThat(query).containsExactly(entry("after", "token"));
+        assertSoftly(softly -> {
+            softly.assertThat(request.after()).isEqualTo("token");
+            softly.assertThat(request.before()).isNull();
+            softly.assertThat(request.pageSize()).isEqualTo(20);
+        });
     }
 
     @Test
-    void before_shouldWriteBefore_whenCursorPresent() {
-        final Map<String, String> query = new LinkedHashMap<>();
+    void of_shouldCreateRequest_whenDeliveryCursorAndPerPageProvided() {
+        final GitHubDeliveryCursorRequest request = GitHubDeliveryCursorRequest.of("token", 25);
 
-        GitHubCursorRequest.before("token").addQuery(query);
-
-        assertThat(query).containsExactly(entry("before", "token"));
+        assertSoftly(softly -> {
+            softly.assertThat(request.cursor()).isEqualTo("token");
+            softly.assertThat(request.pageSize()).isEqualTo(25);
+        });
     }
 
     @Test
@@ -183,9 +117,9 @@ class GitHubPageRequestTest {
         final GitHubCursorRequest request = GitHubCursorRequest.before("token", 15);
 
         assertSoftly(softly -> {
-            softly.assertThat(request.beforeCursor()).hasValue("token");
-            softly.assertThat(request.afterCursor()).isEmpty();
-            softly.assertThat(request.explicitPerPage()).hasValue(15);
+            softly.assertThat(request.before()).isEqualTo("token");
+            softly.assertThat(request.after()).isNull();
+            softly.assertThat(request.pageSize()).isEqualTo(15);
         });
     }
 
@@ -196,33 +130,6 @@ class GitHubPageRequestTest {
         assertThat(thrown)
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("before and after must have at most one value present");
-    }
-
-    @Test
-    void putQueryParameters_shouldWriteNothing_whenCursorOmitted() {
-        final Map<String, String> query = new LinkedHashMap<>();
-
-        GitHubPageRequest.byCursor().addQuery(query);
-
-        assertThat(query).isEmpty();
-    }
-
-    @Test
-    void putQueryParameters_shouldWriteCursor_whenDeliveryCursorPresent() {
-        final Map<String, String> query = new LinkedHashMap<>();
-
-        GitHubDeliveryCursorRequest.of("next").addQuery(query);
-
-        assertThat(query).containsExactly(entry("cursor", "next"));
-    }
-
-    @Test
-    void putQueryParameters_shouldWriteNothing_whenDeliveryCursorOmitted() {
-        final Map<String, String> query = new LinkedHashMap<>();
-
-        GitHubPageRequest.byDeliveryCursor().addQuery(query);
-
-        assertThat(query).isEmpty();
     }
 
     @ParameterizedTest
@@ -245,10 +152,7 @@ class GitHubPageRequestTest {
     void byStartIndex_shouldStartAtOneWithoutCount_whenCalled() {
         final GitHubPageRequest request = GitHubPageRequest.byStartIndex();
 
-        assertSoftly(softly -> {
-            softly.assertThat(request).isEqualTo(GitHubStartIndexRequest.first());
-            softly.assertThat(request.explicitPerPage()).isEmpty();
-        });
+        assertThat(request).isEqualTo(GitHubStartIndexRequest.first());
     }
 
     @Test
@@ -258,26 +162,7 @@ class GitHubPageRequestTest {
         assertSoftly(softly -> {
             softly.assertThat(request.startIndex()).isEqualTo(21);
             softly.assertThat(request.count()).isEqualTo(50);
-            softly.assertThat(request.explicitPerPage()).isEmpty();
         });
-    }
-
-    @Test
-    void putQueryParameters_shouldWriteStartIndexAndCount_whenBothPresent() {
-        final Map<String, String> query = new LinkedHashMap<>();
-
-        GitHubStartIndexRequest.of(3, 2).addQuery(query);
-
-        assertThat(query).containsExactly(entry("startIndex", "3"), entry("count", "2"));
-    }
-
-    @Test
-    void putQueryParameters_shouldWriteStartIndexOnly_whenCountOmitted() {
-        final Map<String, String> query = new LinkedHashMap<>();
-
-        GitHubStartIndexRequest.of(4).addQuery(query);
-
-        assertThat(query).containsExactly(entry("startIndex", "4"));
     }
 
     @Test
@@ -350,14 +235,8 @@ class GitHubPageRequestTest {
         });
     }
 
-    private static Stream<ThrowingCallable> invalidPages() {
-        return Stream.of(() -> new GitHubPageNumberRequest(0, null), () -> GitHubPageNumberRequest.of(0, 10));
-    }
-
     private static Stream<ThrowingCallable> invalidPerPages() {
         return Stream.of(
-                () -> new GitHubPageNumberRequest(1, 0),
-                () -> GitHubPageNumberRequest.of(1, 0),
                 () -> new GitHubSinceRequest(null, 0),
                 () -> GitHubSinceRequest.first(0),
                 () -> new GitHubCursorRequest(null, null, 0),

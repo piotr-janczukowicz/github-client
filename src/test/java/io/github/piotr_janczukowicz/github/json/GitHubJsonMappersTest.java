@@ -13,6 +13,7 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.DatabindException;
+import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.databind.json.JsonMapper;
 
 @UnitTest
@@ -61,13 +62,13 @@ class GitHubJsonMappersTest {
     }
 
     @Test
-    void defaults_shouldBindMissingPrimitiveToZero_whenPropertyAbsent() {
-        final JsonMapper mapper = GitHubJsonMappers.defaults();
+    void defaults_shouldRefuse_whenAPrimitiveComponentIsMissing() {
         record Id(long id) {}
 
-        final Id decoded = mapper.readValue("{}", Id.class);
+        final Throwable thrown =
+                catchThrowable(() -> GitHubJsonMappers.defaults().readValue("{}", Id.class));
 
-        assertThat(decoded.id()).isZero();
+        assertThat(thrown).isInstanceOf(MismatchedInputException.class).hasMessageContaining("'id'");
     }
 
     @Test

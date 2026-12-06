@@ -1,6 +1,6 @@
 package io.github.piotr_janczukowicz.github.json;
 
-import io.github.piotr_janczukowicz.github.GitHubErrorBody;
+import io.github.piotr_janczukowicz.github.client.internal.GitHubErrorBody;
 import tools.jackson.databind.module.SimpleModule;
 
 final class GitHubCoreModule {

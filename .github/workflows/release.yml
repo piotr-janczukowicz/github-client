@@ -22,7 +22,7 @@ jobs:
       contents: write
       packages: write
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-    uses: piotr-janczukowicz/common-parent/.github/workflows/reusable-release-package.yml@fed50ba5192dce79a5862e856be3d5463980a505 # v18
+    uses: piotr-janczukowicz/common-parent/.github/workflows/reusable-release-package.yml@14c30bdbfc282949b52964c0c65a28a6be6372db # v19
     secrets: inherit
 
   next-snapshot:
@@ -30,7 +30,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    uses: piotr-janczukowicz/common-parent/.github/workflows/reusable-next-snapshot.yml@fed50ba5192dce79a5862e856be3d5463980a505 # v18
+    uses: piotr-janczukowicz/common-parent/.github/workflows/reusable-next-snapshot.yml@14c30bdbfc282949b52964c0c65a28a6be6372db # v19
     secrets: inherit
     with:
       tag: v${{ needs.release.outputs.release }}

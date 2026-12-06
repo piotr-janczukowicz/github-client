@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * HTTP client for the GitHub REST API. Created by {@link GitHubClients}; the implementation is package-private.
+ * HTTP client for the GitHub REST API. Created by {@link GitHubClients}; the implementation is internal.
  *
  * <p>Sends the credentials of its {@link AuthenticationProvider}, Accept, User-Agent, API version, and extra headers.
  * The {@code User-Agent} is required and set when the client is created with {@link GitHubClients}: GitHub asks for the
@@ -30,8 +30,8 @@ import java.util.Optional;
  * the other calls of the same credential meanwhile), mutation pacing (one second between mutations by default), a limit
  * on concurrent requests (1 by default, strictly serial as GitHub recommends), then the OkHttp transport. The
  * rate-limit behaviour is described in the <a
- * href="https://github.com/piotr-janczukowicz/github-rest-client/blob/main/docs/guide/rate-limiting.md">Rate
- * limiting</a> section of the README.
+ * href="https://github.com/piotr-janczukowicz/github-client/blob/main/docs/guide/rate-limiting.md">Rate limiting
+ * guide</a>.
  *
  * <p><strong>Secondary rate limits.</strong> GitHub limits, besides the hourly quota, at most 100 concurrent requests
  * (enforced by {@link GitHubClients}, which by default sends one request at a time), 900 points per minute per endpoint
@@ -64,25 +64,32 @@ public sealed interface GitHubClient extends HttpClientExecutor, AutoCloseable p
 
     String API_VERSION = "2026-03-10";
 
-    String DEFAULT_ACCEPT = "application/vnd.github+json";
+    /**
+     * Latest quota that any response to this client reported, whichever resource it belongs to; see
+     * {@link #lastRateLimit(String)} for how a quota is read and kept. A call that sets its own {@code Authorization},
+     * and a response the client replays for a rate limit still in force, are not counted.
+     *
+     * @return the quota of the latest response that carried one, or empty if none did yet
+     */
+    Optional<GitHubRateLimitSnapshot> lastRateLimit();
 
     /**
-     * Latest quota GitHub reported for {@code resource} on a response to this client, from the {@code X-RateLimit-*}
+     * Latest quota GitHub reported for {@code name} on a response to this client, from the {@code X-RateLimit-*}
      * headers. It is updated by every call, successful or not, so it costs no extra request, unlike {@code GET
      * /rate_limit}. Empty until a response for that resource has been seen. It is the latest one received: a response
      * of a later window replaces it, one of an earlier window does not, and within a window the newest wins even if its
      * {@code remaining} is higher, because GitHub can report different counts for one window. Do not depend on exact
      * counts. A response without {@code X-RateLimit-Resource} is kept under
-     * {@value GitHubRateLimitSnapshot#UNKNOWN_RESOURCE}. A snapshot is not removed when its window resets, so check
+     * {@value GitHubRateLimitSnapshot#UNKNOWN_NAME}. A snapshot is not removed when its window resets, so check
      * {@link GitHubRateLimitSnapshot#resetAt()}. {@link GitHubRateLimitSnapshot#observedAt()} is the moment this quota
      * was first observed: a response that repeats the stored quota does not replace the snapshot. The client already
      * waits for and blocks on rate limits; use these values for monitoring and budgeting, not to pace calls yourself.
      *
-     * @param resource rate-limit resource such as {@code core}, {@code search} or {@code graphql}
+     * @param name rate-limit resource such as {@code core}, {@code search} or {@code graphql}
      * @return latest snapshot, or empty
-     * @throws NullPointerException if {@code resource} is {@code null}
+     * @throws NullPointerException if {@code name} is {@code null}
      */
-    Optional<GitHubRateLimitSnapshot> lastRateLimit(String resource);
+    Optional<GitHubRateLimitSnapshot> lastRateLimit(String name);
 
     /**
      * Latest quota per resource seen so far; see {@link #lastRateLimit(String)}. The client already waits for and
@@ -100,17 +107,21 @@ public sealed interface GitHubClient extends HttpClientExecutor, AutoCloseable p
     PaginationConfiguration pagination();
 
     /**
-     * The GitHub flavor this client is limited to, see {@link GitHubClientConfiguration#flavor()}.
+     * The GitHub flavor of this client: the one set in the configuration, or else the one its base URI implies,
+     * {@link GitHubFlavor#GHES} for a GitHub Enterprise Server API, {@link GitHubFlavor#GHEC} for a data-residency host
+     * and {@link GitHubFlavor#CLOUD} for any other. GitHub Enterprise Cloud on github.com is never inferred: set it on
+     * the configuration. Only a flavor that was set limits the operations, see
+     * {@link GitHubClientConfiguration#flavor()}.
      *
-     * @return the flavor, or empty if the client does not check flavors
+     * @return the flavor
      */
-    Optional<GitHubFlavor> flavor();
+    GitHubFlavor flavor();
 
     /**
      * The GitHub Enterprise Server release this client is limited to, see
      * {@link GitHubClientConfiguration#ghesVersion()}.
      *
-     * @return the release, or empty if the client is not a {@link GitHubFlavor#GHES} client
+     * @return the release, or empty unless the configuration set the {@link GitHubFlavor#GHES} flavor and a release
      */
     Optional<GhesVersion> ghesVersion();
 

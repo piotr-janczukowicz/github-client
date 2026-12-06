@@ -1,8 +1,6 @@
 package io.github.piotr_janczukowicz.github.client;
 
-import static io.github.piotr_janczukowicz.github.GitHubHeaders.API_VERSION;
 import static io.github.piotr_janczukowicz.http.HttpHeaderNames.RETRY_AFTER;
-import static io.github.piotr_janczukowicz.http.HttpHeaderNames.USER_AGENT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
@@ -24,8 +22,7 @@ import io.github.piotr_janczukowicz.http.HttpStatus;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
 import io.github.piotr_janczukowicz.http.client.HttpCallObserver;
 import io.github.piotr_janczukowicz.http.transport.HttpTransport;
-import io.github.piotr_janczukowicz.http.transport.HttpTransportConfiguration;
-import io.github.piotr_janczukowicz.http.transport.HttpTransports;
+import io.github.piotr_janczukowicz.http.transport.MutationPacingHttpTransport;
 import io.github.piotr_janczukowicz.http.transport.RateLimitDetector;
 import io.github.piotr_janczukowicz.http.transport.RetryConfiguration;
 import io.github.piotr_janczukowicz.http.transport.RetryingHttpTransport;
@@ -33,22 +30,20 @@ import io.github.piotr_janczukowicz.pagination.PaginationConfiguration;
 import io.github.piotr_janczukowicz.test.TestClients;
 import io.github.piotr_janczukowicz.test.TestHosts;
 import io.github.piotr_janczukowicz.test.http.HttpTransportMocks;
-import io.github.piotr_janczukowicz.test.http.ScriptedHttpServer;
 import io.github.piotr_janczukowicz.test.http.ScriptedTransport;
 import io.github.piotr_janczukowicz.testsupport.UnitTest;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.net.URI;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
+import nl.altindag.log.LogCaptor;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.parallel.Isolated;
 
 @UnitTest
@@ -60,12 +55,18 @@ class GitHubClientsTest {
             GitHubClientConfiguration.builder().baseUri(API).build();
     private static final HttpCall USER = HttpCall.get("/user");
     private static final HttpCall POST_ISSUE = HttpCall.of(HttpMethod.POST, "/repos/owner/repo/issues");
+    private static final HttpCall READ_ONLY_POST = new HttpCall(
+            POST_ISSUE.method(),
+            POST_ISSUE.target(),
+            POST_ISSUE.query(),
+            POST_ISSUE.headers(),
+            POST_ISSUE.body(),
+            true);
     private static final Duration PACED_INTERVAL = Duration.ofMillis(300);
-    private static final Duration TIMER_SLACK = Duration.ofMillis(5);
+    private static final Duration UNREACHABLE_INTERVAL = Duration.ofMinutes(10);
+    private static final long HANG_TIMEOUT_SECONDS = 60;
     private static final Duration PACED_POST_HEAD_START = Duration.ofMillis(100);
-    private static final Duration HOLD = Duration.ofMillis(20);
     private static final int WAIT_SECONDS = 10;
-    private static final int SPINS = 2_000;
 
     @Test
     void create_shouldTargetGitHubDotCom_whenOnlyAuthAndUserAgentGiven() {
@@ -106,7 +107,7 @@ class GitHubClientsTest {
         final GitHubClient client = GitHubClients.create(TestClients.auth(), TestClients.USER_AGENT, configuration);
 
         try (client) {
-            assertThat(client.flavor()).contains(GitHubFlavor.GHEC);
+            assertThat(client.flavor()).isEqualTo(GitHubFlavor.GHEC);
         }
     }
 
@@ -121,7 +122,7 @@ class GitHubClientsTest {
 
         try (client) {
             assertSoftly(softly -> {
-                softly.assertThat(client.flavor()).contains(GitHubFlavor.GHES);
+                softly.assertThat(client.flavor()).isEqualTo(GitHubFlavor.GHES);
                 softly.assertThat(client.ghesVersion()).contains(new GhesVersion(3, 22));
             });
         }
@@ -138,12 +139,12 @@ class GitHubClientsTest {
     }
 
     @Test
-    void create_shouldExposeNoFlavor_whenConfigurationHasNone() {
+    void create_shouldExposeTheFlavorOfTheBaseUri_whenConfigurationHasNone() {
         final GitHubClient client =
                 GitHubClients.create(TestClients.auth(), TestClients.USER_AGENT, GitHubClientConfiguration.defaults());
 
         try (client) {
-            assertThat(client.flavor()).isEmpty();
+            assertThat(client.flavor()).isEqualTo(GitHubFlavor.CLOUD);
         }
     }
 
@@ -155,7 +156,7 @@ class GitHubClientsTest {
                 GitHubClients.createTokenClient(TestClients.auth(), TestClients.USER_AGENT, configuration);
 
         try (client) {
-            assertThat(client.flavor()).contains(GitHubFlavor.CLOUD);
+            assertThat(client.flavor()).isEqualTo(GitHubFlavor.CLOUD);
         }
     }
 
@@ -194,6 +195,31 @@ class GitHubClientsTest {
     }
 
     @Test
+    void createTokenClient_shouldCloseTheTransport_whenTheUserAgentIsRefusedAfterTheTransportExists() {
+        final HttpTransport transport = HttpTransportMocks.mock();
+
+        final Throwable thrown = catchThrowable(() -> GitHubClients.createTokenClient(
+                transport, TestClients.auth(), " ", GitHubClientConfiguration.defaults()));
+
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("userAgent");
+        verify(transport).close();
+    }
+
+    @Test
+    void createTokenClient_shouldCloseTheTransport_whenThePlainHttpBaseIsRefused() {
+        final HttpTransport transport = HttpTransportMocks.mock();
+        final GitHubClientConfiguration plain = GitHubClientConfiguration.builder()
+                .baseUri(URI.create("http://ghe.example.test/api/v3/"))
+                .build();
+
+        final Throwable thrown = catchThrowable(
+                () -> GitHubClients.createTokenClient(transport, TestClients.auth(), TestClients.USER_AGENT, plain));
+
+        assertThat(thrown).isInstanceOf(IllegalStateException.class).hasMessageContaining("allowInsecureHttp");
+        verify(transport).close();
+    }
+
+    @Test
     void createTokenClient_shouldRejectNullAuth_whenAuthIsNull() {
         final Throwable thrown = catchThrowable(() ->
                 GitHubClients.createTokenClient(null, TestClients.USER_AGENT, GitHubClientConfiguration.defaults()));
@@ -218,38 +244,22 @@ class GitHubClientsTest {
     }
 
     @Test
-    void createTokenClient_shouldRejectUserAgentDefaultHeader_whenDefaultHeaderSetByClient() {
-        final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
-                .defaultHeaders(HttpHeaders.of(USER_AGENT, "other-agent/2.0"))
-                .build();
-
-        final Throwable thrown = catchThrowable(
-                () -> GitHubClients.createTokenClient(TestClients.auth(), TestClients.USER_AGENT, configuration));
-
-        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining(USER_AGENT);
-    }
-
-    @Test
-    void assemble_shouldCloseTransport_whenDefaultHeaderSetByClient() {
+    void assemble_shouldCloseTransport_whenTheUserAgentIsBlank() {
         final HttpTransport transport = HttpTransportMocks.mock();
-        final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
-                .defaultHeaders(HttpHeaders.of(API_VERSION, "2022-11-28"))
-                .build();
 
         final Throwable thrown = catchThrowable(() -> ClientStacks.assemble(
                 transport,
                 TestClients.auth(),
-                TestClients.USER_AGENT,
-                configuration,
-                TestGitHubClients.TEST_MUTATION_INTERVAL,
+                " ",
+                GitHubClientConfiguration.defaults(),
                 GitHubClientsTest::retryingOver));
 
-        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining(API_VERSION);
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("userAgent");
         verify(transport).close();
     }
 
     @Test
-    void assemble_shouldCloseTransport_whenMutationIntervalRejected() {
+    void assemble_shouldCloseTransport_whenTheRetryLayerRefuses() {
         final HttpTransport transport = HttpTransportMocks.mock();
 
         final Throwable thrown = catchThrowable(() -> ClientStacks.assemble(
@@ -257,10 +267,11 @@ class GitHubClientsTest {
                 TestClients.auth(),
                 TestClients.USER_AGENT,
                 GitHubClientConfiguration.defaults(),
-                Duration.ofSeconds(-1),
-                GitHubClientsTest::retryingOver));
+                (delegate, retry, detector) -> {
+                    throw new IllegalStateException("refused");
+                }));
 
-        assertThat(thrown).isInstanceOf(IllegalArgumentException.class);
+        assertThat(thrown).isInstanceOf(IllegalStateException.class).hasMessage("refused");
         verify(transport).close();
     }
 
@@ -271,12 +282,7 @@ class GitHubClientsTest {
                 .baseUri(URI.create("http://ghe.example.test/api/v3/"))
                 .build();
         final DefaultGitHubClient.Builder builder = ClientStacks.assemble(
-                transport,
-                TestClients.auth(),
-                TestClients.USER_AGENT,
-                plain,
-                TestGitHubClients.TEST_MUTATION_INTERVAL,
-                GitHubClientsTest::retryingOver);
+                transport, TestClients.auth(), TestClients.USER_AGENT, plain, GitHubClientsTest::retryingOver);
 
         final Throwable thrown = catchThrowable(builder::build);
 
@@ -285,77 +291,33 @@ class GitHubClientsTest {
     }
 
     @Test
-    void assemble_shouldRunOneRequestAtATime_whenDefaultConfiguration() throws Exception {
-        final int callers = 8;
-        final AtomicInteger inFlight = new AtomicInteger();
-        final AtomicInteger peak = new AtomicInteger();
-        try (ScriptedHttpServer server = new ScriptedHttpServer((call, exchange) -> {
-            peak.accumulateAndGet(inFlight.incrementAndGet(), Math::max);
-            for (int spin = 0; spin < SPINS; spin++) {
-                Thread.onSpinWait();
-            }
-            inFlight.decrementAndGet();
-            exchange.sendResponseHeaders(200, -1);
-        })) {
-            final GitHubClient client = TestGitHubClients.defaultStack(
-                    HttpTransports.create(), local(server).build());
-            final ExecutorService executor = Executors.newFixedThreadPool(callers);
-            final List<Future<HttpResponse>> results = new ArrayList<>();
+    void create_shouldThrow_whenUploadsUriIsPlainHttpOnANonLoopbackHost() {
+        final HttpTransport transport = HttpTransportMocks.mock();
+        final GitHubClientConfiguration plainUploads = GitHubClientConfiguration.builder()
+                .uploadsUri(URI.create("http://uploads.example.test/"))
+                .build();
+        final DefaultGitHubClient.Builder builder = ClientStacks.assemble(
+                transport, TestClients.auth(), TestClients.USER_AGENT, plainUploads, GitHubClientsTest::retryingOver);
 
-            try (client) {
-                for (int i = 0; i < callers; i++) {
-                    results.add(executor.submit(() -> client.execute(USER)));
-                }
-                for (final Future<HttpResponse> result : results) {
-                    result.get(WAIT_SECONDS, TimeUnit.SECONDS);
-                }
-            } finally {
-                executor.shutdownNow();
-            }
+        final Throwable thrown = catchThrowable(builder::build);
 
-            assertThat(peak.get()).isEqualTo(1);
-        }
+        assertThat(thrown).isInstanceOf(IllegalStateException.class).hasMessageContaining("allowInsecureHttp");
+        verify(transport).close();
     }
 
     @Test
-    void assemble_shouldAllowTenRequestsInFlight_whenMaxConcurrentRequestsIsTen() throws Exception {
-        final int callers = 60;
-        final AtomicInteger inFlight = new AtomicInteger();
-        final AtomicInteger peak = new AtomicInteger();
-        final CountDownLatch full = new CountDownLatch(10);
-        try (ScriptedHttpServer server = new ScriptedHttpServer((call, exchange) -> {
-            peak.accumulateAndGet(inFlight.incrementAndGet(), Math::max);
-            full.countDown();
-            try {
-                full.await(2, TimeUnit.SECONDS);
-                holdFor(HOLD);
-            } finally {
-                inFlight.decrementAndGet();
-            }
-            exchange.sendResponseHeaders(200, -1);
-        })) {
-            final GitHubClientConfiguration ten = local(server)
-                    .transport(HttpTransportConfiguration.builder()
-                            .maxConcurrentRequests(10)
-                            .build())
-                    .build();
-            final GitHubClient client = TestGitHubClients.defaultStack(HttpTransports.create(), ten);
-            final ExecutorService executor = Executors.newFixedThreadPool(callers);
-            final List<Future<HttpResponse>> results = new ArrayList<>();
+    void create_shouldAcceptThePlainHttpUploadsUri_whenInsecureHttpIsAllowed() {
+        final HttpTransport transport = HttpTransportMocks.mock();
+        final GitHubClientConfiguration plainUploads = GitHubClientConfiguration.builder()
+                .uploadsUri(URI.create("http://uploads.example.test/"))
+                .allowInsecureHttp(true)
+                .build();
+        final DefaultGitHubClient.Builder builder = ClientStacks.assemble(
+                transport, TestClients.auth(), TestClients.USER_AGENT, plainUploads, GitHubClientsTest::retryingOver);
 
-            try (client) {
-                for (int i = 0; i < callers; i++) {
-                    results.add(executor.submit(() -> client.execute(USER)));
-                }
-                for (final Future<HttpResponse> result : results) {
-                    result.get(30, TimeUnit.SECONDS);
-                }
-            } finally {
-                executor.shutdownNow();
-            }
+        final Throwable thrown = catchThrowable(builder::build);
 
-            assertThat(peak.get()).isEqualTo(10);
-        }
+        assertThat(thrown).isNull();
     }
 
     @Test
@@ -390,19 +352,18 @@ class GitHubClientsTest {
     }
 
     @Test
-    void defaultStack_shouldSpacePostsByInterval_whenPostsFollowEachOther() throws IOException {
+    @Timeout(value = HANG_TIMEOUT_SECONDS, unit = TimeUnit.SECONDS)
+    void defaultStack_shouldNotSpaceReadOnlyPosts_whenPostsFollowEachOther() throws IOException {
         final ScriptedTransport transport = ScriptedTransport.replying();
         final GitHubClient client = TestGitHubClients.defaultStack(
-                transport.transport(), GitHubClientConfiguration.defaults(), PACED_INTERVAL);
+                transport.transport(), GitHubClientConfiguration.defaults(), UNREACHABLE_INTERVAL);
 
         try (client) {
-            client.execute(POST_ISSUE);
-            client.execute(POST_ISSUE);
+            client.execute(READ_ONLY_POST);
+            client.execute(READ_ONLY_POST);
         }
 
-        assertThat(Duration.ofNanos(
-                        transport.startNanos().get(1) - transport.startNanos().get(0)))
-                .isGreaterThanOrEqualTo(PACED_INTERVAL.minus(TIMER_SLACK));
+        assertThat(transport.startNanos()).hasSize(2);
     }
 
     @Test
@@ -411,39 +372,23 @@ class GitHubClientsTest {
         final GitHubClient client = TestGitHubClients.defaultStack(
                 transport.transport(), GitHubClientConfiguration.defaults(), Duration.ZERO);
 
-        try (client) {
+        try (client;
+                LogCaptor logs = LogCaptor.forClass(MutationPacingHttpTransport.class)) {
+            logs.setLogLevelToDebug();
             client.execute(POST_ISSUE);
             client.execute(POST_ISSUE);
+
+            assertThat(logs.getDebugLogs()).noneMatch(message -> message.contains("Pacing a mutation"));
         }
 
-        assertThat(Duration.ofNanos(
-                        transport.startNanos().get(1) - transport.startNanos().get(0)))
-                .isLessThan(PACED_INTERVAL);
-    }
-
-    @Test
-    void defaultStack_shouldNotDelayGets_whenGetsFollowEachOther() throws IOException {
-        final ScriptedTransport transport = ScriptedTransport.replying();
-        final GitHubClient client = TestGitHubClients.defaultStack(
-                transport.transport(), GitHubClientConfiguration.defaults(), PACED_INTERVAL);
-
-        try (client) {
-            client.execute(USER);
-            client.execute(USER);
-        }
-
-        assertThat(Duration.ofNanos(
-                        transport.startNanos().get(1) - transport.startNanos().get(0)))
-                .isLessThan(PACED_INTERVAL);
+        assertThat(transport.startNanos()).hasSize(2);
     }
 
     @Test
     void defaultStack_shouldRunGetBeforePacedPost_whenOneSlotAndPostWaitsForInterval() throws Exception {
         final ScriptedTransport transport = ScriptedTransport.replying();
         final GitHubClientConfiguration oneSlot = GitHubClientConfiguration.builder()
-                .transport(HttpTransportConfiguration.builder()
-                        .maxConcurrentRequests(1)
-                        .build())
+                .transport(seed -> seed.maxConcurrentRequests(1))
                 .build();
         final GitHubClient client = TestGitHubClients.defaultStack(transport.transport(), oneSlot, PACED_INTERVAL);
         final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -459,27 +404,6 @@ class GitHubClientsTest {
         }
 
         assertThat(methods(transport)).containsExactly(HttpMethod.POST, HttpMethod.GET, HttpMethod.POST);
-    }
-
-    @Test
-    void defaultStack_shouldPaceRetriedPost_whenRetryAfterGiven() throws IOException {
-        final ScriptedTransport transport = ScriptedTransport.replying(
-                new HttpResponse(429, HttpHeaders.of(RETRY_AFTER, "1"), HttpBody.zeroLength()));
-        final GitHubClient client = TestGitHubClients.defaultStack(
-                transport.transport(), GitHubClientConfiguration.defaults(), PACED_INTERVAL);
-        final HttpResponse response;
-
-        try (client) {
-            response = client.execute(POST_ISSUE);
-        }
-
-        assertSoftly(softly -> {
-            softly.assertThat(response.statusCode()).isEqualTo(200);
-            softly.assertThat(methods(transport)).containsExactly(HttpMethod.POST, HttpMethod.POST);
-            softly.assertThat(Duration.ofNanos(transport.startNanos().get(1)
-                            - transport.startNanos().get(0)))
-                    .isGreaterThanOrEqualTo(PACED_INTERVAL.minus(TIMER_SLACK));
-        });
     }
 
     @Test
@@ -516,10 +440,6 @@ class GitHubClientsTest {
 
     private static List<HttpMethod> methods(final ScriptedTransport transport) {
         return transport.requests().stream().map(HttpRequest::method).toList();
-    }
-
-    private static GitHubClientConfiguration.Builder local(final ScriptedHttpServer server) {
-        return GitHubClientConfiguration.builder().baseUri(server.uri()).allowInsecureHttp(true);
     }
 
     @Test

@@ -2,16 +2,24 @@ package io.github.piotr_janczukowicz.github.pagination;
 
 import static io.github.piotr_janczukowicz.util.ValidationUtils.requireNonNull;
 
+/** The kinds of page request that a list endpoint can accept. */
 public enum GitHubPageRequestKind {
-    /**
-     * {@link GitHubNoneRequest} — no pagination query parameters; always accepted by
-     * {@link GitHubPageRequestKindValidators#requireSupported(GitHubPageRequest, java.util.Set)}.
-     */
+    /** No pagination query parameters; every list accepts it. */
     NONE,
+
+    /** A page by number, with {@code page} and {@code per_page}. */
     PAGE,
+
+    /** An id to start after, with {@code since} and {@code per_page}. */
     SINCE,
+
+    /** A cursor, with {@code before} or {@code after}. */
     CURSOR,
+
+    /** A webhook delivery cursor, with {@code cursor}. */
     DELIVERY_CURSOR,
+
+    /** A SCIM index, with {@code startIndex} and {@code count}. */
     START_INDEX;
 
     /**
@@ -30,22 +38,6 @@ public enum GitHubPageRequestKind {
             case final GitHubCursorRequest ignored -> CURSOR;
             case final GitHubDeliveryCursorRequest ignored -> DELIVERY_CURSOR;
             case final GitHubStartIndexRequest ignored -> START_INDEX;
-        };
-    }
-
-    /**
-     * Wire label used in validation messages.
-     *
-     * @return label
-     */
-    public String label() {
-        return switch (this) {
-            case NONE -> "none";
-            case PAGE -> "page";
-            case SINCE -> "since";
-            case CURSOR -> "cursor";
-            case DELIVERY_CURSOR -> "delivery cursor";
-            case START_INDEX -> "start index";
         };
     }
 }

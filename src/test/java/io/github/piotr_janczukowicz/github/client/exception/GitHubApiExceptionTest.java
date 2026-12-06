@@ -22,8 +22,8 @@ class GitHubApiExceptionTest {
 
     @Test
     void constructor_shouldExposeFields_whenCalled() {
-        final GitHubApiException exception =
-                new GitHubApiException(500, "Server Error", "https://docs.github.com", "raw");
+        final GitHubApiException exception = new GitHubApiException(
+                500, "Server Error", "https://docs.github.com", "raw", HttpHeaders.empty(), null, null);
 
         assertSoftly(softly -> {
             softly.assertThat(exception.statusCode()).isEqualTo(500);
@@ -34,26 +34,33 @@ class GitHubApiExceptionTest {
     }
 
     @Test
-    void constructor_shouldIgnoreBlankOptionalFields_whenCalled() {
-        final GitHubApiException exception = new GitHubApiException(500, "Server Error", "  ", "");
+    void constructor_shouldIgnoreEmptyBody_whenCalled() {
+        final GitHubApiException exception =
+                new GitHubApiException(500, "Server Error", null, "", HttpHeaders.empty(), null, null);
 
-        assertSoftly(softly -> {
-            softly.assertThat(exception.documentationUrl()).isEmpty();
-            softly.assertThat(exception.body()).isEmpty();
-        });
+        assertThat(exception.body()).isEmpty();
     }
 
     @Test
     void subclasses_shouldExtendApiException_whenConstructed() {
-        final GitHubApiException authentication = new GitHubApiException(401, "auth", null, null);
+        final GitHubApiException authentication =
+                new GitHubApiException(401, "auth", null, null, HttpHeaders.empty(), null, null);
         final GitHubForbiddenException authorization =
                 new GitHubForbiddenException(403, "authz", null, null, null, HttpHeaders.empty(), null, null);
-        final GitHubRateLimitException rateLimit =
-                new GitHubRateLimitException(429, "rate", null, null, null, HttpHeaders.empty(), null, null);
+        final GitHubRateLimitException rateLimit = new GitHubRateLimitException(
+                "rate",
+                null,
+                new GitHubRateLimitException.ResponseDetails(429, null, HttpHeaders.empty(), null, null),
+                null,
+                null,
+                null,
+                GitHubRateLimitException.Kind.SECONDARY);
         final GitHubValidationException validation = new GitHubValidationException(
                 422, "validation", null, null, List.of(), HttpHeaders.empty(), null, null);
-        final GitHubApiException notFound = new GitHubApiException(404, "missing", null, null);
-        final GitHubApiException notModified = new GitHubApiException(304, "cached", null, null);
+        final GitHubApiException notFound =
+                new GitHubApiException(404, "missing", null, null, HttpHeaders.empty(), null, null);
+        final GitHubApiException notModified =
+                new GitHubApiException(304, "cached", null, null, HttpHeaders.empty(), null, null);
 
         assertSoftly(softly -> {
             softly.assertThat(authentication).isInstanceOf(GitHubApiException.class);
@@ -63,6 +70,25 @@ class GitHubApiExceptionTest {
             softly.assertThat(notFound).isInstanceOf(GitHubApiException.class);
             softly.assertThat(notModified).isInstanceOf(GitHubApiException.class);
         });
+    }
+
+    @Test
+    void constructor_shouldThrow_whenRateLimitKindIsNull() {
+        final GitHubRateLimitException.ResponseDetails response =
+                new GitHubRateLimitException.ResponseDetails(429, null, HttpHeaders.empty(), null, null);
+
+        final Throwable thrown =
+                catchThrowable(() -> new GitHubRateLimitException("rate", null, response, null, null, null, null));
+
+        assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("kind");
+    }
+
+    @Test
+    void constructor_shouldThrow_whenRateLimitResponseIsNull() {
+        final Throwable thrown = catchThrowable(() -> new GitHubRateLimitException(
+                "rate", null, null, null, null, null, GitHubRateLimitException.Kind.SECONDARY));
+
+        assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("response");
     }
 
     @Test
@@ -104,15 +130,11 @@ class GitHubApiExceptionTest {
     }
 
     @Test
-    void constructor_shouldUseEmptyHeaders_whenHeadersNull() {
-        final GitHubApiException exception = new GitHubApiException(500, "Server Error", null, null, null, null, null);
+    void constructor_shouldThrowNullPointerException_whenHeadersNull() {
+        final Throwable thrown =
+                catchThrowable(() -> new GitHubApiException(500, "Server Error", null, null, null, null, null));
 
-        assertSoftly(softly -> {
-            softly.assertThat(exception.headers()).isEqualTo(HttpHeaders.empty());
-            softly.assertThat(exception.requestId()).isEmpty();
-            softly.assertThat(exception.method()).isEmpty();
-            softly.assertThat(exception.uri()).isEmpty();
-        });
+        assertThat(thrown).isInstanceOf(NullPointerException.class);
     }
 
     @Test
@@ -144,7 +166,8 @@ class GitHubApiExceptionTest {
 
     @Test
     void requestId_shouldBeEmptyAfterDeserialization_whenResponseHadNone() throws Exception {
-        final GitHubApiException original = new GitHubApiException(500, "Server Error", null, null);
+        final GitHubApiException original =
+                new GitHubApiException(500, "Server Error", null, null, HttpHeaders.empty(), null, null);
         final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
             out.writeObject(original);
@@ -167,7 +190,8 @@ class GitHubApiExceptionTest {
     void constructor_shouldTruncateMessageButKeepRawBody_whenMessageIsLong() {
         final String longMessage = "x".repeat(5000);
 
-        final GitHubApiException exception = new GitHubApiException(500, longMessage, null, longMessage);
+        final GitHubApiException exception =
+                new GitHubApiException(500, longMessage, null, longMessage, HttpHeaders.empty(), null, null);
 
         assertSoftly(softly -> {
             softly.assertThat(exception.getMessage()).hasSize(1024 + "... [truncated]".length());
@@ -180,7 +204,7 @@ class GitHubApiExceptionTest {
     void constructor_shouldKeepMessage_whenWithinLimit() {
         final String message = "y".repeat(1024);
 
-        assertThat(new GitHubApiException(500, message, null, null).getMessage())
+        assertThat(new GitHubApiException(500, message, null, null, HttpHeaders.empty(), null, null).getMessage())
                 .isEqualTo(message);
     }
 }

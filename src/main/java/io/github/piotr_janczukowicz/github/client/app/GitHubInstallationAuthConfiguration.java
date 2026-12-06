@@ -16,7 +16,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * What a {@link GitHubInstallationAuthenticationProvider} needs: the app, its private key, the installation, the scope
  * of the token and the renewal timing. The token requests go through the client the auth is made with, so the
- * configuration hold no transport, base URI or user agent. Built with {@link #builder()}; {@link Builder#build()}
+ * configuration holds no transport, base URI or user agent. Built with {@link #builder()}; {@link Builder#build()}
  * rejects an incomplete or contradictory set.
  */
 public final class GitHubInstallationAuthConfiguration {
@@ -130,6 +130,7 @@ public final class GitHubInstallationAuthConfiguration {
         return scope;
     }
 
+    /** Collects the settings of a {@link GitHubInstallationAuthConfiguration}. */
     public static final class Builder {
         private @Nullable String appId;
         private @Nullable PrivateKey privateKey;

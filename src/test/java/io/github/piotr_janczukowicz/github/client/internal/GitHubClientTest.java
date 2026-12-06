@@ -31,12 +31,10 @@ import io.github.piotr_janczukowicz.github.client.GitHubCaller;
 import io.github.piotr_janczukowicz.github.client.GitHubClient;
 import io.github.piotr_janczukowicz.github.client.GitHubClientConfiguration;
 import io.github.piotr_janczukowicz.github.client.GitHubFlavor;
-import io.github.piotr_janczukowicz.github.client.GitHubSsoHeaders;
 import io.github.piotr_janczukowicz.github.client.TestGitHubClients;
 import io.github.piotr_janczukowicz.github.client.exception.GitHubApiException;
 import io.github.piotr_janczukowicz.github.client.exception.GitHubForbiddenException;
 import io.github.piotr_janczukowicz.github.client.exception.GitHubUnauthorizedException;
-import io.github.piotr_janczukowicz.http.Digests;
 import io.github.piotr_janczukowicz.http.HttpBody;
 import io.github.piotr_janczukowicz.http.HttpHeaders;
 import io.github.piotr_janczukowicz.http.HttpMethod;
@@ -45,6 +43,7 @@ import io.github.piotr_janczukowicz.http.HttpResponse;
 import io.github.piotr_janczukowicz.http.HttpStatus;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
 import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProviders;
+import io.github.piotr_janczukowicz.http.client.internal.RateLimitTracker;
 import io.github.piotr_janczukowicz.http.transport.HttpTransport;
 import io.github.piotr_janczukowicz.http.transport.RetryConfiguration;
 import io.github.piotr_janczukowicz.http.transport.RetryingHttpTransport;
@@ -53,6 +52,7 @@ import io.github.piotr_janczukowicz.test.TestClients;
 import io.github.piotr_janczukowicz.test.TestHosts;
 import io.github.piotr_janczukowicz.test.http.HttpResponses;
 import io.github.piotr_janczukowicz.test.http.HttpTransportMocks;
+import io.github.piotr_janczukowicz.test.http.TestDigests;
 import io.github.piotr_janczukowicz.testsupport.UnitTest;
 import io.github.piotr_janczukowicz.uri.PathTemplate;
 import java.io.IOException;
@@ -102,7 +102,7 @@ class GitHubClientTest {
             softly.assertThat(request.method()).isEqualTo(HttpMethod.GET);
             softly.assertThat(request.uri()).isEqualTo(base.resolve("user"));
             softly.assertThat(request.headers().get(AUTHORIZATION)).contains("Bearer gh-token");
-            softly.assertThat(request.headers().get(ACCEPT)).contains(GitHubClient.DEFAULT_ACCEPT);
+            softly.assertThat(request.headers().get(ACCEPT)).contains("application/vnd.github+json");
             softly.assertThat(request.headers().get(API_VERSION)).contains(GitHubClient.API_VERSION);
             softly.assertThat(request.headers().get(USER_AGENT)).contains(TestClients.USER_AGENT);
         });
@@ -515,34 +515,6 @@ class GitHubClientTest {
         assertThat(captor.getAllValues().get(1).method()).isEqualTo(HttpMethod.HEAD);
     }
 
-    @Test
-    void builder_shouldThrow_whenDefaultHeadersSetApiVersion() {
-        final GitHubClientConfiguration config = TestClients.configurationBuilder(GITHUB_BASE)
-                .defaultHeaders(HttpHeaders.of("x-github-api-version", "2020-01-01"))
-                .build();
-
-        final Throwable thrown = catchThrowable(() -> DefaultGitHubClient.builder(transport, config, TestClients.auth())
-                .userAgent(TestClients.USER_AGENT));
-
-        assertThat(thrown)
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("defaultHeaders must not set X-GitHub-Api-Version");
-    }
-
-    @Test
-    void builder_shouldThrow_whenDefaultHeadersSetUserAgent() {
-        final GitHubClientConfiguration config = TestClients.configurationBuilder(GITHUB_BASE)
-                .defaultHeaders(HttpHeaders.of("user-agent", "other/1.0"))
-                .build();
-
-        final Throwable thrown =
-                catchThrowable(() -> DefaultGitHubClient.builder(transport, config, TestClients.auth()));
-
-        assertThat(thrown)
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("defaultHeaders must not set User-Agent");
-    }
-
     @ParameterizedTest
     @ValueSource(
             strings = {
@@ -622,8 +594,8 @@ class GitHubClientTest {
                         transport, configuration(), TestClients.auth())
                 .userAgent(TestClients.USER_AGENT);
         final Throwable thrown;
-        try (MockedConstruction<GitHubRateLimitTracker> ignored =
-                mockConstruction(GitHubRateLimitTracker.class, (tracker, context) -> {
+        try (MockedConstruction<RateLimitTracker> ignored =
+                mockConstruction(RateLimitTracker.class, (tracker, context) -> {
                     throw new IllegalStateException("tracker refused");
                 })) {
             thrown = catchThrowable(builder::build);
@@ -698,19 +670,19 @@ class GitHubClientTest {
     }
 
     @Test
-    void flavor_shouldBeEmpty_whenBuilderFlavorNotSet() {
-        final GitHubClient client = DefaultGitHubClient.builder(transport, configuration(), TestClients.auth())
+    void enforcedFlavor_shouldBeEmpty_whenBuilderFlavorNotSet() {
+        final DefaultGitHubClient client = DefaultGitHubClient.builder(transport, configuration(), TestClients.auth())
                 .userAgent(TestClients.USER_AGENT)
                 .build();
 
-        assertThat(client.flavor()).isEmpty();
+        assertThat(DefaultGitHubClient.enforcedFlavor(client)).isEmpty();
     }
 
     @Test
     void flavor_shouldReturnBuilderFlavor_whenSet() {
         final GitHubClient client = TestGitHubClients.flavored(transport, GitHubFlavor.GHEC);
 
-        assertThat(client.flavor()).contains(GitHubFlavor.GHEC);
+        assertThat(client.flavor()).isEqualTo(GitHubFlavor.GHEC);
     }
 
     @Test
@@ -850,7 +822,7 @@ class GitHubClientTest {
             get(client, "/user");
         }
 
-        assertThat(captureSingleRequest().credentialId()).isEqualTo(Digests.keyedSha256Hex(TestClients.TOKEN));
+        assertThat(captureSingleRequest().credentialId()).isEqualTo(TestDigests.of(TestClients.TOKEN));
     }
 
     @Test

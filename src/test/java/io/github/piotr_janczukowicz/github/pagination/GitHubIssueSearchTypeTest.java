@@ -1,32 +1,33 @@
 package io.github.piotr_janczukowicz.github.pagination;
 
-import io.github.piotr_janczukowicz.test.BaseWireEnumTest;
+import static org.assertj.core.api.Assertions.assertThat;
+
 import io.github.piotr_janczukowicz.testsupport.UnitTest;
-import java.util.function.Function;
+import io.github.piotr_janczukowicz.testsupport.enums.AbstractOpenStringEnumTest;
 import java.util.stream.Stream;
-import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 @UnitTest
-class GitHubIssueSearchTypeTest extends BaseWireEnumTest<GitHubIssueSearchType> {
+class GitHubIssueSearchTypeTest extends AbstractOpenStringEnumTest<GitHubIssueSearchType> {
 
-    @Override
-    protected Function<@Nullable String, GitHubIssueSearchType> of() {
-        return GitHubIssueSearchType::of;
+    GitHubIssueSearchTypeTest() {
+        super(
+                GitHubIssueSearchType.class,
+                GitHubIssueSearchType::of,
+                GitHubIssueSearchType::value,
+                "brand_new_value",
+                GitHubIssueSearchType.UNRECOGNIZED);
     }
 
-    @Override
-    protected Function<GitHubIssueSearchType, String> value() {
-        return GitHubIssueSearchType::value;
+    @ParameterizedTest
+    @MethodSource("knownValues")
+    void of_shouldReturnTheConstant_whenTheWireValueIsKnown(final String wire, final GitHubIssueSearchType constant) {
+        assertThat(GitHubIssueSearchType.of(wire)).isEqualTo(constant);
     }
 
-    @Override
-    protected GitHubIssueSearchType unrecognized() {
-        return GitHubIssueSearchType.UNRECOGNIZED;
-    }
-
-    @Override
-    protected Stream<Arguments> knownValues() {
+    private static Stream<Arguments> knownValues() {
         return Stream.of(
                 Arguments.of("lexical", GitHubIssueSearchType.LEXICAL),
                 Arguments.of("semantic", GitHubIssueSearchType.SEMANTIC),

@@ -14,6 +14,10 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import io.github.piotr_janczukowicz.github.client.GitHubClient;
+import io.github.piotr_janczukowicz.github.client.GitHubClientConfiguration;
+import io.github.piotr_janczukowicz.github.client.GitHubClients;
+import io.github.piotr_janczukowicz.github.client.GitHubWireVendor;
+import io.github.piotr_janczukowicz.github.client.RateLimitResponses;
 import io.github.piotr_janczukowicz.github.client.TestGitHubClients;
 import io.github.piotr_janczukowicz.github.client.exception.GitHubNotFoundException;
 import io.github.piotr_janczukowicz.github.client.exception.GitHubUnauthorizedException;
@@ -26,6 +30,7 @@ import io.github.piotr_janczukowicz.test.TestClients;
 import io.github.piotr_janczukowicz.test.http.StubHttpServer;
 import io.github.piotr_janczukowicz.testsupport.IntegrationTest;
 import io.github.piotr_janczukowicz.testsupport.MutableClock;
+import io.github.piotr_janczukowicz.testsupport.client.WireOptions;
 import java.io.InterruptedIOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -57,6 +62,9 @@ class GitHubInstallationAuthenticationProviderIntegrationTest {
 
     @RegisterExtension
     static final StubHttpServer HTTP = new StubHttpServer();
+
+    @RegisterExtension
+    static final StubHttpServer OTHER = HTTP.secondOrigin();
 
     private static byte[] tokenBody(final String token, final Instant expiresAt) {
         return ("{\"token\":\"" + token + "\",\"expires_at\":\"" + expiresAt + "\"}").getBytes(StandardCharsets.UTF_8);
@@ -118,7 +126,93 @@ class GitHubInstallationAuthenticationProviderIntegrationTest {
     }
 
     @Test
-    void token_shouldFetchWithSignedJwtAndCacheIt() {
+    void token_shouldRetry_whenTheTokenEndpointAnswersTooManyRequests() {
+        HTTP.stub(
+                POST,
+                TOKEN_PATH,
+                status(429).header("Retry-After", "0"),
+                issued("ghs_after_limit", NOW.plus(Duration.ofHours(1))));
+
+        try (GitHubInstallationAuthenticationProvider auth =
+                fastRetryAuth(TestClients.configurationBuilder(HTTP.baseUri()))) {
+            assertThat(tokenOf(auth)).isEqualTo("ghs_after_limit");
+        }
+
+        HTTP.verifyRequested(POST, TOKEN_PATH, 2);
+    }
+
+    @Test
+    void token_shouldRetry_whenTheTokenEndpointAnswersASecondaryLimit() {
+        HTTP.stub(
+                POST,
+                TOKEN_PATH,
+                status(403)
+                        .header(CONTENT_TYPE, "application/json")
+                        .body(RateLimitResponses.SECONDARY_BODY.getBytes(StandardCharsets.UTF_8)),
+                issued("ghs_after_limit", NOW.plus(Duration.ofHours(1))));
+
+        try (GitHubInstallationAuthenticationProvider auth =
+                fastRetryAuth(TestClients.configurationBuilder(HTTP.baseUri()))) {
+            assertThat(tokenOf(auth)).isEqualTo("ghs_after_limit");
+        }
+
+        HTTP.verifyRequested(POST, TOKEN_PATH, 2);
+    }
+
+    @Test
+    void token_shouldBeFetchedFromTheApiPath_whenTheBaseIsAGitHubEnterpriseServer() {
+        final String ghesPath = "/api/v3" + TOKEN_PATH;
+        HTTP.stub(POST, ghesPath, issued("ghs_ghes", NOW.plus(Duration.ofHours(1))));
+
+        try (GitHubInstallationAuthenticationProvider auth =
+                fastRetryAuth(GitHubWireVendor.configurationBuilder(HTTP.baseUri(), WireOptions.defaults()))) {
+            assertThat(tokenOf(auth)).isEqualTo("ghs_ghes");
+        }
+
+        HTTP.verifyRequested(POST, ghesPath, 1);
+    }
+
+    @Test
+    void execute_shouldDropTheInstallationToken_whenACallRedirectsToAnotherOrigin() throws Exception {
+        HTTP.stub(POST, TOKEN_PATH, issued("ghs_first", NOW.plus(Duration.ofHours(1))));
+        HTTP.stubRedirect("/start", OTHER.uri("/target").toString(), 301);
+        OTHER.stub(GET, "/target", status(OK).body(new byte[] {1}));
+        final GitHubClientConfiguration configuration =
+                TestClients.configurationBuilder(HTTP.baseUri()).build();
+
+        try (GitHubInstallationAuthenticationProvider auth = GitHubInstallationAuthenticationProviders.create(
+                        TestClients.USER_AGENT,
+                        configuration,
+                        GitHubInstallationAuthConfiguration.builder()
+                                .appId("Iv1.test")
+                                .privateKeyPem(AppKeys.pkcs1Pem())
+                                .installationId(42)
+                                .build(),
+                        Clock.fixed(NOW, ZoneOffset.UTC));
+                GitHubClient client = GitHubClients.create(auth, TestClients.USER_AGENT, configuration)) {
+            client.execute(HttpCall.get("/start"));
+        }
+
+        HTTP.verifyHeader(GET, "/start", AUTHORIZATION, "Bearer ghs_first");
+        OTHER.verifyRequested(GET, "/target");
+        OTHER.verifyNoHeader(GET, "/target", AUTHORIZATION);
+    }
+
+    private static GitHubInstallationAuthenticationProvider fastRetryAuth(
+            final GitHubClientConfiguration.Builder configuration) {
+        return GitHubInstallationAuthenticationProviders.create(
+                TestClients.USER_AGENT,
+                configuration.retry(WireOptions.fastRetry().build()).build(),
+                GitHubInstallationAuthConfiguration.builder()
+                        .appId("Iv1.test")
+                        .privateKeyPem(AppKeys.pkcs1Pem())
+                        .installationId(42)
+                        .build(),
+                Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    @Test
+    void token_shouldFetchWithASignedJwtAndCacheIt_whenCalledTwice() {
         HTTP.stub(POST, TOKEN_PATH, issued("ghs_first", NOW.plus(Duration.ofHours(1))));
 
         try (GitHubInstallationAuthenticationProvider auth =
@@ -167,7 +261,7 @@ class GitHubInstallationAuthenticationProviderIntegrationTest {
     }
 
     @Test
-    void canRenew_shouldDropOnlyThatToken() {
+    void canRenew_shouldDropOnlyThatToken_whenAnotherTokenIsCached() {
         HTTP.stub(
                 POST,
                 TOKEN_PATH,
@@ -255,7 +349,7 @@ class GitHubInstallationAuthenticationProviderIntegrationTest {
     }
 
     @Test
-    void token_shouldRespectConfiguredRefreshMargin() {
+    void token_shouldRespectTheRefreshMargin_whenOneIsConfigured() {
         HTTP.stub(
                 POST,
                 TOKEN_PATH,
@@ -335,7 +429,7 @@ class GitHubInstallationAuthenticationProviderIntegrationTest {
     }
 
     @Test
-    void token_shouldWrapTransportFailureInUncheckedIOException() {
+    void token_shouldWrapTheFailure_whenTheTransportFails() {
         HTTP.stub(POST, TOKEN_PATH, connectionReset());
 
         try (GitHubInstallationAuthenticationProvider auth =
@@ -385,7 +479,7 @@ class GitHubInstallationAuthenticationProviderIntegrationTest {
     }
 
     @Test
-    void auth_shouldAuthenticateAGitHubClientWithTheInstallationToken() throws Exception {
+    void auth_shouldAuthenticateAGitHubClient_whenGivenTheInstallationToken() throws Exception {
         HTTP.stub(POST, TOKEN_PATH, issued("ghs_for_client", NOW.plus(Duration.ofHours(1))));
         HTTP.stub(GET, "/user", status(OK).body("{}".getBytes(StandardCharsets.UTF_8)));
 

@@ -2,11 +2,11 @@ package io.github.piotr_janczukowicz.github.client.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
-import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.piotr_janczukowicz.github.client.exception.GitHubInstallationTokenUnavailableException;
 import io.github.piotr_janczukowicz.testsupport.MutableClock;
 import io.github.piotr_janczukowicz.testsupport.UnitTest;
 import java.time.Duration;
@@ -149,20 +149,6 @@ class GitHubInstallationTokenCacheTest {
     }
 
     @Test
-    void invalidate_shouldDropToken_whenCalledWithoutArgument() {
-        final MutableClock clock = new MutableClock(NOW);
-        when(fetcher.fetch(INSTALLATION_ID)).thenReturn(cachedToken("ghs_first", NOW), cachedToken("ghs_second", NOW));
-        final GitHubInstallationTokenCache cache = cache(clock);
-        cache.token();
-        cache.invalidate();
-
-        final String token = cache.token();
-
-        assertThat(token).isEqualTo("ghs_second");
-        verify(fetcher, times(2)).fetch(INSTALLATION_ID);
-    }
-
-    @Test
     void invalidate_shouldDropToken_whenStaleTokenMatchesCachedToken() {
         final MutableClock clock = new MutableClock(NOW);
         when(fetcher.fetch(INSTALLATION_ID)).thenReturn(cachedToken("ghs_first", NOW), cachedToken("ghs_second", NOW));
@@ -188,22 +174,6 @@ class GitHubInstallationTokenCacheTest {
 
         assertThat(token).isEqualTo("ghs_first");
         verify(fetcher, times(1)).fetch(INSTALLATION_ID);
-    }
-
-    @Test
-    void invalidate_shouldMakeNextTokenFetchANewOne() {
-        final MutableClock clock = new MutableClock(NOW);
-        when(fetcher.fetch(INSTALLATION_ID)).thenReturn(cachedToken("ghs_first", NOW), cachedToken("ghs_second", NOW));
-        final GitHubInstallationTokenCache cache = cache(clock);
-        final String first = cache.token();
-        cache.invalidate();
-        final String second = cache.token();
-
-        assertSoftly(softly -> {
-            softly.assertThat(first).isEqualTo("ghs_first");
-            softly.assertThat(second).isEqualTo("ghs_second");
-        });
-        verify(fetcher, times(2)).fetch(INSTALLATION_ID);
     }
 
     @Test

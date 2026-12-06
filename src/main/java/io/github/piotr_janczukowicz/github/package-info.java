@@ -1,6 +1,6 @@
 /**
- * Implementation support shared by the packages of this library: the GitHub error body and the header names. It is not
- * exported by the module and is not part of the supported API.
+ * The GitHub header names ({@link io.github.piotr_janczukowicz.github.GitHubHeaders}), shared by this library's
+ * packages and usable by callers that read response headers.
  */
 @NullMarked
 package io.github.piotr_janczukowicz.github;

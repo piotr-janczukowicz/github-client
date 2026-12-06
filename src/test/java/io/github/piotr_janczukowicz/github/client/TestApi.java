@@ -1,6 +1,5 @@
 package io.github.piotr_janczukowicz.github.client;
 
-import io.github.piotr_janczukowicz.github.client.pagination.GitHubListSpec;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPage;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequest;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
@@ -9,6 +8,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 final class TestApi extends GitHubResourceApi {
 
@@ -46,12 +46,20 @@ final class TestApi extends GitHubResourceApi {
         return super.delete(path, values);
     }
 
+    public String text(final HttpCall call) throws IOException {
+        return fetchText(call);
+    }
+
+    public Optional<String> textIfFound(final HttpCall call) throws IOException {
+        return findText(call);
+    }
+
     public void checkGhesVersion(final String since, final String until) {
-        requireGhesVersion(since, until);
+        requireGhesVersion("things/get-thing", since, until);
     }
 
     public void checkFlavor(final GitHubFlavor... available) {
-        requireFlavor(available);
+        requireFlavor("things/get-thing", available);
     }
 
     public <T> GitHubPage<T> values(
