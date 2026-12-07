@@ -38,7 +38,7 @@ public final class GitHubApiBase {
 
     private final URI uri;
 
-    GitHubApiBase(final URI uri) {
+    private GitHubApiBase(final URI uri) {
         HttpUris.withTrailingSlash(requireNonNull(uri, "uri"), "baseUri");
         this.uri = uri;
     }

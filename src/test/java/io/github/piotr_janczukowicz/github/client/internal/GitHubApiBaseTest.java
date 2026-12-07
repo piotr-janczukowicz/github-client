@@ -27,8 +27,8 @@ class GitHubApiBaseTest {
     private static final URI GITHUB_API = URI.create("https://api.github.com/");
 
     @Test
-    void constructor_shouldThrow_whenUriNull() {
-        final Throwable thrown = catchThrowable(() -> new GitHubApiBase(null));
+    void of_shouldThrow_whenUriNull() {
+        final Throwable thrown = catchThrowable(() -> GitHubApiBase.of(null));
 
         assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("uri");
     }
@@ -36,7 +36,7 @@ class GitHubApiBaseTest {
     @ParameterizedTest
     @MethodSource("io.github.piotr_janczukowicz.test.TestHosts#apiBases")
     void isGhes_shouldBeTrueOnlyForTheGhesBase_whenHostIsAnyApiBase(final URI base) {
-        final GitHubApiBase apiBase = new GitHubApiBase(base);
+        final GitHubApiBase apiBase = GitHubApiBase.of(base);
 
         assertThat(apiBase.isGhes()).isEqualTo(base.equals(TestHosts.GHES));
     }
@@ -44,7 +44,7 @@ class GitHubApiBaseTest {
     @ParameterizedTest
     @MethodSource("io.github.piotr_janczukowicz.test.TestHosts#apiBases")
     void consoleUri_shouldBeTheManageRootOfTheGhesHost_whenHostIsAnyApiBase(final URI base) {
-        final Optional<URI> console = new GitHubApiBase(base).consoleUri();
+        final Optional<URI> console = GitHubApiBase.of(base).consoleUri();
 
         assertThat(console)
                 .isEqualTo(
@@ -66,9 +66,9 @@ class GitHubApiBaseTest {
     @Test
     void uploadsHost_shouldNameTheUploadsHost_whenHostIsGithubOrDataResidency() {
         assertSoftly(softly -> {
-            softly.assertThat(new GitHubApiBase(TestHosts.GITHUB).uploadsHost()).isEqualTo("uploads.github.com");
-            softly.assertThat(new GitHubApiBase(TestHosts.GHEC).uploadsHost()).isEqualTo("uploads.octocorp.ghe.com");
-            softly.assertThat(new GitHubApiBase(TestHosts.GHES).uploadsHost()).isNull();
+            softly.assertThat(GitHubApiBase.of(TestHosts.GITHUB).uploadsHost()).isEqualTo("uploads.github.com");
+            softly.assertThat(GitHubApiBase.of(TestHosts.GHEC).uploadsHost()).isEqualTo("uploads.octocorp.ghe.com");
+            softly.assertThat(GitHubApiBase.of(TestHosts.GHES).uploadsHost()).isNull();
         });
     }
 
@@ -80,7 +80,7 @@ class GitHubApiBaseTest {
         "https://ghe.example/prefix/api/v3/"
     })
     void uploadsHost_shouldBeNull_whenHostIsNeitherGithubNorDataResidency(final URI base) {
-        assertThat(new GitHubApiBase(base).uploadsHost()).isNull();
+        assertThat(GitHubApiBase.of(base).uploadsHost()).isNull();
     }
 
     @ParameterizedTest
@@ -91,7 +91,7 @@ class GitHubApiBaseTest {
         "https://ghe.example:8443/api/v3/, https://ghe.example:8443/api/uploads/"
     })
     void uploadsUri_shouldBeTheKnownUploadsOrigin_whenTheBaseIsStandard(final URI base, final URI expected) {
-        assertThat(new GitHubApiBase(base).uploadsUri()).contains(expected);
+        assertThat(GitHubApiBase.of(base).uploadsUri()).contains(expected);
     }
 
     @ParameterizedTest
@@ -102,7 +102,7 @@ class GitHubApiBaseTest {
         "https://proxy.example/"
     })
     void uploadsUri_shouldBeEmpty_whenTheBaseIsAProxyOrPlainHttp(final URI base) {
-        assertThat(new GitHubApiBase(base).uploadsUri()).isEmpty();
+        assertThat(GitHubApiBase.of(base).uploadsUri()).isEmpty();
     }
 
     @ParameterizedTest
@@ -114,7 +114,7 @@ class GitHubApiBaseTest {
         "http://localhost:8080/, http://localhost:8080/graphql"
     })
     void graphqlUri_shouldBeTheGraphqlEndpoint_whenTheBaseIsAnyInstance(final URI base, final URI graphql) {
-        assertThat(new GitHubApiBase(base).graphqlUri()).isEqualTo(graphql);
+        assertThat(GitHubApiBase.of(base).graphqlUri()).isEqualTo(graphql);
     }
 
     @Test
