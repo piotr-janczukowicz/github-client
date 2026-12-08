@@ -47,7 +47,7 @@ class GitHubPageTest {
 
         final Throwable thrown = catchThrowable(() -> new GitHubPage<>(items, session, 1, null));
 
-        assertThat(thrown).isInstanceOf(NullPointerException.class);
+        assertThat(thrown).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("must not contain null");
     }
 
     @Test
