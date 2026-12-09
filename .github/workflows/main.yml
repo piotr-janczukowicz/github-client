@@ -16,7 +16,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
-    uses: piotr-janczukowicz/common-parent/.github/workflows/reusable-main.yml@14c30bdbfc282949b52964c0c65a28a6be6372db # v19
+    uses: piotr-janczukowicz/common-parent/.github/workflows/reusable-main.yml@b9dd93c013275fc05f2c815d2157fdcd344af131 # v20
     with:
       coverage-report: target/site/jacoco/jacoco.xml
     secrets: inherit
