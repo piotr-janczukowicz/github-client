@@ -28,13 +28,6 @@ class GitHubPageAccessTest {
     }
 
     @Test
-    void register_shouldThrowNullPointerException_whenTheFactoryIsNull() {
-        final Throwable thrown = catchThrowable(() -> GitHubPageAccess.register(null));
-
-        assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("factory");
-    }
-
-    @Test
     void list_shouldBuildAPageWithTheGivenParts_whenCalled() {
         final GitHubPage<String> page = GitHubPageAccess.list(List.of("a", "b"), walk(), 3, 7);
 
@@ -81,6 +74,13 @@ class GitHubPageAccessTest {
     @Test
     void initialize_shouldInitializeTheType_whenItIsAccessible() {
         final Throwable thrown = catchThrowable(() -> GitHubPageAccess.initialize(GitHubPage.class));
+
+        assertThat(thrown).isNull();
+    }
+
+    @Test
+    void initializePage_shouldInitializeThePageType_whenCalled() {
+        final Throwable thrown = catchThrowable(GitHubPageAccess::initializePage);
 
         assertThat(thrown).isNull();
     }

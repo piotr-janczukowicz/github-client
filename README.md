@@ -72,9 +72,19 @@ A GitHub App installation token is fetched, cached and renewed by `GitHubInstall
 
 ## Configuration
 
-`GitHubClients.create(authentication, userAgent, configuration)` takes a `GitHubClientConfiguration`, which wraps the HTTP
-settings (base URI, timeouts, retries) and adds the pagination limits (`perPage` and `maxPages`) and, for GitHub
-Enterprise Server, the flavor and release. Without a configuration the client talks to `https://api.github.com/`.
+`GitHubClients.create(authentication, userAgent, configuration)` takes a `GitHubClientConfiguration`. It holds the
+`ServiceClientSettings` that every service client shares (the base URI, headers, transport, retries and pagination
+limits), which `settings(...)` changes, and the settings of the deployment: the rate-limit listener, the flavor, the
+GitHub Enterprise Server release and the uploads URI. Without a configuration the client talks to
+`https://api.github.com/`.
+
+```java
+GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
+        .settings(s -> s.baseUri(URI.create("https://HOST/api/v3/")))
+        .flavor(GitHubFlavor.GHES)
+        .ghesVersion(new GhesVersion(3, 22))
+        .build();
+```
 
 ## User guide
 

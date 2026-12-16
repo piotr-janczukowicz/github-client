@@ -4,7 +4,9 @@ import static io.github.piotr_janczukowicz.util.ValidationUtils.requireNonNull;
 
 import io.github.piotr_janczukowicz.github.client.internal.ClientStacks;
 import io.github.piotr_janczukowicz.github.client.internal.DefaultGitHubClient;
+import io.github.piotr_janczukowicz.github.client.internal.GitHubApiBase;
 import io.github.piotr_janczukowicz.http.HttpUserAgents;
+import io.github.piotr_janczukowicz.http.client.ServiceClientSettings;
 import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProvider;
 import io.github.piotr_janczukowicz.http.transport.ConditionalCachingHttpTransport;
 import io.github.piotr_janczukowicz.http.transport.HttpTransport;
@@ -19,18 +21,18 @@ import io.github.piotr_janczukowicz.util.IoUtils;
  *
  * <ol>
  *   <li>conditional cache: keeps the 200 responses to GET requests that carry an {@code ETag} or a
- *       {@code Last-Modified} header, within the {@link GitHubClientConfiguration#conditionalCache()} limits on the
- *       number of responses and the size of their bodies, and answers a repeated GET from memory when GitHub replies
- *       304 (see {@link ConditionalCachingHttpTransport}); it is outermost, so that every 304 still passes the layers
- *       below, which record its rate-limit headers and may hold back the next call;
+ *       {@code Last-Modified} header, within the {@link ServiceClientSettings#conditionalCache()} limits on the number
+ *       of responses and the size of their bodies, and answers a repeated GET from memory when GitHub replies 304 (see
+ *       {@link ConditionalCachingHttpTransport}); it is outermost, so that every 304 still passes the layers below,
+ *       which record its rate-limit headers and may hold back the next call;
  *   <li>retry: retries failed attempts, and waits out GitHub's primary and secondary rate limits as GitHub's
  *       documentation requires (see {@link GitHubClient}); it also holds back the other calls of the same credential
  *       while a limit lasts, including after a successful response that used up the quota;
- *   <li>mutation pacing: at least {@link GitHubClientConfiguration#mutationInterval()} (one second by default) between
- *       the starts of POST, PATCH, PUT and DELETE requests, so that a burst of writes does not trip GitHub's
+ *   <li>mutation pacing: at least {@link ServiceClientSettings#mutationInterval()} (one second by default) between the
+ *       starts of POST, PATCH, PUT and DELETE requests, so that a burst of writes does not trip GitHub's
  *       content-creation limits; GET requests and read-only requests such as GraphQL queries are never delayed; a GHES
- *       client, set with the GHES flavor or a {@code /api/v3/} base URI, may set the interval to zero, which leaves
- *       this layer out;
+ *       client, set with the GHES flavor or a {@code /api/v3/} base URI, defaults to zero, which leaves this layer out,
+ *       and may set any interval from zero up;
  *   <li>concurrency limit: at most {@link HttpTransportConfiguration#maxConcurrentRequests()} requests in flight,
  *       GitHub's limit on concurrent requests; the default is 1, which sends strictly one request at a time, as
  *       GitHub's best practices recommend, and a higher value raises the risk of secondary rate limits;
@@ -96,7 +98,8 @@ public final class GitHubClients {
         requireNonNull(auth, "auth");
         HttpUserAgents.requireValid(userAgent);
         requireNonNull(configuration, CONFIGURATION_PARAMETER);
-        final HttpTransport okHttp = HttpTransports.create(configuration.transport());
+        final HttpTransport okHttp =
+                HttpTransports.create(configuration.settings().transport());
         return ClientStacks.assemble(okHttp, auth, userAgent, configuration, RetryingHttpTransport::new)
                 .build();
     }
@@ -104,7 +107,7 @@ public final class GitHubClients {
     /**
      * Client for the few requests that obtain a token, such as the installation access token request of a GitHub App.
      * Its stack is shorter than the one of {@link #create(AuthenticationProvider, String, GitHubClientConfiguration)}:
-     * the OkHttp transport from {@link GitHubClientConfiguration#transport()} and the retry layer on it, so that rate
+     * the OkHttp transport from {@link ServiceClientSettings#transport()} and the retry layer on it, so that rate
      * limits and transient failures of the token endpoint are waited out. It has no conditional cache, mutation pacing
      * or concurrency limit, which a handful of POST requests does not need. It uses the base URI, default headers,
      * transport, retry, {@code allowInsecureHttp}, listener and call observer of {@code configuration}, so that it
@@ -125,7 +128,8 @@ public final class GitHubClients {
         requireNonNull(auth, "auth");
         HttpUserAgents.requireValid(userAgent);
         requireNonNull(configuration, CONFIGURATION_PARAMETER);
-        return createTokenClient(HttpTransports.create(configuration.transport()), auth, userAgent, configuration);
+        return createTokenClient(
+                HttpTransports.create(configuration.settings().transport()), auth, userAgent, configuration);
     }
 
     static GitHubClient createTokenClient(
@@ -136,7 +140,11 @@ public final class GitHubClients {
         final DefaultGitHubClient.Builder builder;
         try {
             builder = DefaultGitHubClient.builder(
-                            ClientStacks.retrying(base, configuration.retry(), configuration.baseUri()),
+                            ClientStacks.retrying(
+                                    base,
+                                    configuration.settings().retry(),
+                                    GitHubApiBase.of(configuration.settings().baseUri())
+                                            .apiUri()),
                             configuration,
                             auth)
                     .userAgent(userAgent);

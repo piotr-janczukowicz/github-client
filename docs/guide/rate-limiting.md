@@ -6,7 +6,7 @@ This page is part of the [user guide](README.md). The [README](../../README.md) 
 
 Clients created with `GitHubClients` follow GitHub's [REST API rate-limit
 rules](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api). You can tune them through
-`GitHubClientConfiguration` and `RetryConfiguration`, but you cannot switch them off.
+the `ServiceClientSettings` of a `GitHubClientConfiguration` and `RetryConfiguration`, but you cannot switch them off.
 
 ## Configuring
 
@@ -15,9 +15,9 @@ GitHubClient client = GitHubClients.create(
         AuthenticationProviders.bearer(System.getenv("GITHUB_TOKEN")),
         "my-app/1.0",
         GitHubClientConfiguration.builder()
-                .retry(RetryConfiguration.builder()
+                .settings(s -> s.retry(RetryConfiguration.builder()
                         .maxRateLimitWait(Duration.ofMinutes(10))
-                        .build())
+                        .build()))
                 .build());
 ```
 
@@ -106,11 +106,11 @@ Defaults: 64 entries, 1 MiB per body and 4 MiB in all. Each limit is at least 1.
 
 ```java
 GitHubClientConfiguration.builder()
-        .conditionalCache(ConditionalCacheConfiguration.builder()
+        .settings(s -> s.conditionalCache(ConditionalCacheConfiguration.builder()
                 .maxEntries(256)
                 .maxBodyBytes(2 * 1024 * 1024)
                 .maxBytes(16L * 1024 * 1024)
-                .build())
+                .build()))
         .build();
 ```
 
@@ -127,13 +127,12 @@ Raising it lets more requests run at once, but increases the risk of secondary l
 Cloud; keep the default there. A GitHub Enterprise Server client can raise it to what the instance can take. Mutations
 (POST, PATCH, PUT and DELETE) start at least `mutationInterval` apart, which defaults to 1 second and cannot be shorter,
 except for a GitHub Enterprise Server client, which is one whether `GitHubFlavor.GHES` is set or the base URI is
-`https://HOST/api/v3/`: a server has its own limits, so it may use a shorter interval, and `Duration.ZERO` switches the
-pacing off.
+`https://HOST/api/v3/`: a server has its own limits, so its interval defaults to `Duration.ZERO`, which switches the
+pacing off, and it may set any interval from zero up.
 
 ```java
 GitHubClientConfiguration.builder()
-        .transport(transport -> transport.maxConcurrentRequests(1))
-        .mutationInterval(Duration.ofSeconds(2))
+        .settings(s -> s.transport(t -> t.maxConcurrentRequests(1)).mutationInterval(Duration.ofSeconds(2)))
         .build();
 ```
 

@@ -35,6 +35,19 @@ class GitHubErrorBodyMappingTest extends GitHubMappingTest {
     }
 
     @Test
+    void decode_shouldKeepTheRawText_whenTheFieldsHoldControlCharacters() {
+        final GitHubErrorBody body = decode("error-body-control-characters.json", GitHubErrorBody.class);
+
+        assertSoftly(softly -> {
+            softly.assertThat(body.message()).isEqualTo("Bad\nline");
+            softly.assertThat(body.errors())
+                    .containsExactly(
+                            new GitHubValidationError(null, null, null, "plain\nforged"),
+                            new GitHubValidationError("Is\u001bsue", "title", "in\tvalid", "no\u0085pe"));
+        });
+    }
+
+    @Test
     void decode_shouldUseEmptyErrors_whenErrorsNotArray() {
         final GitHubErrorBody body = decode("error-body-errors-not-array.json", GitHubErrorBody.class);
 

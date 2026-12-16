@@ -30,7 +30,7 @@ public final class TestClients {
     }
 
     public static GitHubClientConfiguration.Builder configurationBuilder(final URI baseUri) {
-        return GitHubClientConfiguration.builder().baseUri(baseUri);
+        return GitHubClientConfiguration.builder().settings(s -> s.baseUri(baseUri));
     }
 
     public static GitHubClientConfiguration configuration(final URI baseUri) {

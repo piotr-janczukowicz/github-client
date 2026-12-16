@@ -25,12 +25,12 @@ import io.github.piotr_janczukowicz.http.client.HttpCall;
 import io.github.piotr_janczukowicz.http.client.authentication.Authentication;
 import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProvider;
 import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProviders;
+import io.github.piotr_janczukowicz.http.testsupport.WireOptions;
 import io.github.piotr_janczukowicz.http.transport.HttpTransports;
 import io.github.piotr_janczukowicz.test.TestClients;
 import io.github.piotr_janczukowicz.test.http.StubHttpServer;
 import io.github.piotr_janczukowicz.testsupport.IntegrationTest;
 import io.github.piotr_janczukowicz.testsupport.MutableClock;
-import io.github.piotr_janczukowicz.testsupport.client.WireOptions;
 import java.io.InterruptedIOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -202,7 +202,9 @@ class GitHubInstallationAuthenticationProviderIntegrationTest {
             final GitHubClientConfiguration.Builder configuration) {
         return GitHubInstallationAuthenticationProviders.create(
                 TestClients.USER_AGENT,
-                configuration.retry(WireOptions.fastRetry().build()).build(),
+                configuration
+                        .settings(s -> s.retry(WireOptions.fastRetry().build()))
+                        .build(),
                 GitHubInstallationAuthConfiguration.builder()
                         .appId("Iv1.test")
                         .privateKeyPem(AppKeys.pkcs1Pem())

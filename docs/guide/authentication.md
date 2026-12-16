@@ -124,10 +124,11 @@ of such organizations once at DEBUG level.
 
 - The auth types do not print their secrets. `toString()` shows only the app ID, the client ID or the installation ID,
   and `HttpHeaders.toString()` prints `Authorization` as `***`.
-- `GitHubClientConfiguration.Builder.defaultHeaders` refuses `Authorization`: the credentials come from the
-  authentication provider, and `build()` throws an `IllegalArgumentException` that says so.
-- A plain `http` base URI is refused on a host other than loopback, unless `GitHubClientConfiguration` allows it with
-  `allowInsecureHttp(true)`.
+- `GitHubClientConfiguration` refuses default headers, set through `settings(s -> s.defaultHeaders(...))`, that carry
+  `Authorization`: the credentials come from the authentication provider, and `build()` throws an
+  `IllegalArgumentException` that says so.
+- A plain `http` base URI is refused on a host other than loopback, unless the configuration allows it with
+  `settings(s -> s.allowInsecureHttp(true))`.
 - A redirect that leaves the API origin is followed only for GET and HEAD, and carries only `Accept` and `User-Agent`,
   so no credentials go to the other origin.
 

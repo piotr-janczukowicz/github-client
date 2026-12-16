@@ -33,6 +33,15 @@ class GitHubApiBaseTest {
         assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("uri");
     }
 
+    @Test
+    void apiUri_shouldAddTheTrailingSlash_whenTheUriHasNone() {
+        final GitHubApiBase base = GitHubApiBase.of(URI.create("https://ghes.example.test/api/v3"));
+
+        final URI apiUri = base.apiUri();
+
+        assertThat(apiUri).isEqualTo(URI.create("https://ghes.example.test/api/v3/"));
+    }
+
     @ParameterizedTest
     @MethodSource("io.github.piotr_janczukowicz.test.TestHosts#apiBases")
     void isGhes_shouldBeTrueOnlyForTheGhesBase_whenHostIsAnyApiBase(final URI base) {

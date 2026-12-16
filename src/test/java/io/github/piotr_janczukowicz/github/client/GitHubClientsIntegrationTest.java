@@ -53,8 +53,7 @@ class GitHubClientsIntegrationTest {
     void create_shouldApplyTransportConfiguration_whenConfigurationGiven() {
         API.stub(GET, USER_PATH, status(OK).body(new byte[64]));
         final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
-                .baseUri(baseUri())
-                .transport(transport -> transport.maxResponseBytes(16))
+                .settings(s -> s.baseUri(baseUri()).transport(transport -> transport.maxResponseBytes(16)))
                 .build();
 
         final Throwable thrown;
@@ -75,7 +74,9 @@ class GitHubClientsIntegrationTest {
         try (final GitHubClient client = GitHubClients.create(
                 TestClients.auth(),
                 TestClients.USER_AGENT,
-                GitHubClientConfiguration.builder().baseUri(baseUri()).build())) {
+                GitHubClientConfiguration.builder()
+                        .settings(s -> s.baseUri(baseUri()))
+                        .build())) {
             assertThat(get(client, USER_PATH).statusCode()).isEqualTo(OK.code());
         }
     }
@@ -87,7 +88,9 @@ class GitHubClientsIntegrationTest {
         try (final GitHubClient client = GitHubClients.create(
                 AuthenticationProviders.none(),
                 TestClients.USER_AGENT,
-                GitHubClientConfiguration.builder().baseUri(baseUri()).build())) {
+                GitHubClientConfiguration.builder()
+                        .settings(s -> s.baseUri(baseUri()))
+                        .build())) {
             assertThat(get(client, USER_PATH).statusCode()).isEqualTo(OK.code());
         }
 
@@ -102,7 +105,9 @@ class GitHubClientsIntegrationTest {
         try (final GitHubClient client = GitHubClients.create(
                 AuthenticationProviders.none(),
                 TestClients.USER_AGENT,
-                GitHubClientConfiguration.builder().baseUri(baseUri()).build())) {
+                GitHubClientConfiguration.builder()
+                        .settings(s -> s.baseUri(baseUri()))
+                        .build())) {
             final HttpCall call = HttpCall.get(USER_PATH);
 
             thrown = catchThrowable(() -> client.execute(call));
@@ -115,8 +120,9 @@ class GitHubClientsIntegrationTest {
     @Test
     void createTokenClient_shouldSendAuthorizationUserAgentAndApiVersion_whenRequestSent() throws Exception {
         API.stub(GET, USER_PATH, status(OK));
-        final GitHubClientConfiguration clientConfiguration =
-                GitHubClientConfiguration.builder().baseUri(baseUri()).build();
+        final GitHubClientConfiguration clientConfiguration = GitHubClientConfiguration.builder()
+                .settings(s -> s.baseUri(baseUri()))
+                .build();
 
         try (final GitHubClient client =
                 GitHubClients.createTokenClient(TestClients.auth(), TestClients.USER_AGENT, clientConfiguration)) {
@@ -137,8 +143,7 @@ class GitHubClientsIntegrationTest {
                 .minRateLimitWait(Duration.ZERO)
                 .build();
         final GitHubClientConfiguration clientConfiguration = GitHubClientConfiguration.builder()
-                .baseUri(baseUri())
-                .retry(retry)
+                .settings(s -> s.baseUri(baseUri()).retry(retry))
                 .build();
 
         final HttpResponse response;
@@ -156,8 +161,7 @@ class GitHubClientsIntegrationTest {
         API.stub(GET, USER_PATH, status(OK));
         final List<HttpCallEvent> events = new CopyOnWriteArrayList<>();
         final GitHubClientConfiguration clientConfiguration = GitHubClientConfiguration.builder()
-                .baseUri(baseUri())
-                .callObserver(events::add)
+                .settings(s -> s.baseUri(baseUri()).callObserver(events::add))
                 .build();
 
         try (final GitHubClient client =
@@ -174,7 +178,7 @@ class GitHubClientsIntegrationTest {
         API.stub(GET, USER_PATH, withQuota(status(OK), 4990));
         final List<GitHubRateLimitSnapshot> seen = new CopyOnWriteArrayList<>();
         final GitHubClientConfiguration clientConfiguration = GitHubClientConfiguration.builder()
-                .baseUri(baseUri())
+                .settings(s -> s.baseUri(baseUri()))
                 .rateLimitListener(seen::add)
                 .build();
 

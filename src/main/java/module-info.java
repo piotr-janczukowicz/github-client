@@ -4,7 +4,8 @@ module io.github.piotr_janczukowicz.githubclient {
     requires transitive tools.jackson.databind;
     requires org.slf4j;
     requires org.jspecify;
-    requires transitive common.core;
+    requires transitive common.http;
+    requires common.graphql;
 
     exports io.github.piotr_janczukowicz.github;
     exports io.github.piotr_janczukowicz.github.client;

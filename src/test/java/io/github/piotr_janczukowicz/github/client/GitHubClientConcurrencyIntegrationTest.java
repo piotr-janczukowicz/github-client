@@ -8,9 +8,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.piotr_janczukowicz.http.client.HttpCall;
 import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProviders;
+import io.github.piotr_janczukowicz.http.testsupport.AbstractConcurrencyIntegrationTest;
+import io.github.piotr_janczukowicz.http.testsupport.WireVendor;
 import io.github.piotr_janczukowicz.test.TestClients;
-import io.github.piotr_janczukowicz.testsupport.client.AbstractConcurrencyIntegrationTest;
-import io.github.piotr_janczukowicz.testsupport.client.WireVendor;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -34,7 +34,7 @@ class GitHubClientConcurrencyIntegrationTest extends AbstractConcurrencyIntegrat
                 "/graphql",
                 status(OK).header(CONTENT_TYPE, "application/json").body("{}".getBytes(StandardCharsets.UTF_8)));
         final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
-                .baseUri(URI.create(HTTP.baseUri() + "/"))
+                .settings(s -> s.baseUri(URI.create(HTTP.baseUri() + "/")))
                 .build();
         try (GitHubClient client =
                 GitHubClients.create(AuthenticationProviders.bearer("t"), TestClients.USER_AGENT, configuration)) {

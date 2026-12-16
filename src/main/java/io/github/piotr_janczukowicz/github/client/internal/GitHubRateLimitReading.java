@@ -7,9 +7,7 @@ import io.github.piotr_janczukowicz.github.client.ratelimit.GitHubRateLimitSnaps
 import io.github.piotr_janczukowicz.http.HttpHeaders;
 import io.github.piotr_janczukowicz.http.client.internal.RateLimitHeaders;
 import io.github.piotr_janczukowicz.http.client.internal.RateLimitTracker;
-import io.github.piotr_janczukowicz.util.StringUtils;
 import java.time.Instant;
-import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -81,10 +79,8 @@ public final class GitHubRateLimitReading implements RateLimitTracker.Reader<Git
         final int remaining = quota.get().remaining();
         final int reported = headers.getInt(GitHubHeaders.RATE_LIMIT_USED).orElse(ABSENT);
         final int used = reported >= 0 ? reported : Math.max(0, limit - remaining);
-        final String name = Objects.requireNonNullElse(
-                StringUtils.stripToNull(
-                        headers.get(GitHubHeaders.RATE_LIMIT_RESOURCE).orElse(null)),
-                GitHubRateLimitSnapshot.UNKNOWN_NAME);
+        final String name =
+                RateLimitHeaders.name(headers, GitHubHeaders.RATE_LIMIT_RESOURCE, GitHubRateLimitSnapshot.UNKNOWN_NAME);
         return Optional.of(new GitHubRateLimitSnapshot(
                 name, limit, remaining, used, quota.get().resetAt(), observedAt));
     }

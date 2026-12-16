@@ -18,16 +18,22 @@
   <url>https://github.com/piotr-janczukowicz/github-client</url>
 
   <properties>
-    <common-core.version>11</common-core.version>
+    <common-modules.version>12-SNAPSHOT</common-modules.version>
     <junit.parallel.enabled>true</junit.parallel.enabled>
-    <test.module.args>--add-modules jdk.httpserver --add-reads io.github.piotr_janczukowicz.githubclient=jdk.httpserver --add-opens io.github.piotr_janczukowicz.githubclient/io.github.piotr_janczukowicz.architecture=common.core --add-opens io.github.piotr_janczukowicz.githubclient/io.github.piotr_janczukowicz.test=ALL-UNNAMED --add-opens io.github.piotr_janczukowicz.githubclient/io.github.piotr_janczukowicz.test.model=tools.jackson.databind,ALL-UNNAMED</test.module.args>
+    <test.module.args>--add-modules jdk.httpserver --add-reads io.github.piotr_janczukowicz.githubclient=jdk.httpserver --add-opens io.github.piotr_janczukowicz.githubclient/io.github.piotr_janczukowicz.architecture=common.util --add-opens io.github.piotr_janczukowicz.githubclient/io.github.piotr_janczukowicz.test=ALL-UNNAMED --add-opens io.github.piotr_janczukowicz.githubclient/io.github.piotr_janczukowicz.test.model=tools.jackson.databind,ALL-UNNAMED</test.module.args>
   </properties>
 
   <dependencies>
     <dependency>
       <groupId>io.github.piotr-janczukowicz</groupId>
-      <artifactId>common-core</artifactId>
-      <version>${common-core.version}</version>
+      <artifactId>common-http</artifactId>
+      <version>${common-modules.version}</version>
+      <scope>compile</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.github.piotr-janczukowicz</groupId>
+      <artifactId>common-graphql</artifactId>
+      <version>${common-modules.version}</version>
       <scope>compile</scope>
     </dependency>
     <dependency>
@@ -42,8 +48,22 @@
     </dependency>
     <dependency>
       <groupId>io.github.piotr-janczukowicz</groupId>
-      <artifactId>common-core</artifactId>
-      <version>${common-core.version}</version>
+      <artifactId>common-util</artifactId>
+      <version>${common-modules.version}</version>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.github.piotr-janczukowicz</groupId>
+      <artifactId>common-json</artifactId>
+      <version>${common-modules.version}</version>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.github.piotr-janczukowicz</groupId>
+      <artifactId>common-http</artifactId>
+      <version>${common-modules.version}</version>
       <type>test-jar</type>
       <scope>test</scope>
     </dependency>

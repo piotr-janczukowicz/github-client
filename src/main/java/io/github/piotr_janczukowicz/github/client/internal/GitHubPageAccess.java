@@ -1,14 +1,12 @@
 package io.github.piotr_janczukowicz.github.client.internal;
 
-import static io.github.piotr_janczukowicz.util.ValidationUtils.requireNonNull;
-
 import io.github.piotr_janczukowicz.github.pagination.GitHubPage;
 import io.github.piotr_janczukowicz.github.pagination.GitHubSearchEnvelope;
 import io.github.piotr_janczukowicz.github.pagination.GitHubTaskCounts;
 import io.github.piotr_janczukowicz.pagination.PageWalk;
+import io.github.piotr_janczukowicz.pagination.internal.PageFactoryHolder;
 import java.lang.invoke.MethodHandles;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -17,7 +15,7 @@ import org.jspecify.annotations.Nullable;
  */
 public final class GitHubPageAccess {
 
-    private static final AtomicReference<@Nullable Factory> FACTORY = new AtomicReference<>();
+    private static final PageFactoryHolder<Factory> FACTORY = new PageFactoryHolder<>(GitHubPageAccess::initializePage);
 
     private GitHubPageAccess() {
         throw new UnsupportedOperationException("Utility class");
@@ -30,7 +28,7 @@ public final class GitHubPageAccess {
      * @throws NullPointerException if {@code factory} is {@code null}
      */
     public static void register(final Factory factory) {
-        FACTORY.set(requireNonNull(factory, "factory"));
+        FACTORY.register(factory);
     }
 
     /**
@@ -44,13 +42,14 @@ public final class GitHubPageAccess {
      * @param <T> type of an item
      * @throws NullPointerException if {@code items} or {@code walk} is {@code null}
      * @throws IllegalArgumentException if {@code pageCount} is below one
+     * @throws IllegalStateException if initializing {@link GitHubPage} registers no factory
      */
     public static <T> GitHubPage<T> list(
             final List<T> items,
             final PageWalk<GitHubPage<T>> walk,
             final int pageCount,
             final @Nullable Integer totalCount) {
-        return factory().list(items, walk, pageCount, totalCount);
+        return FACTORY.get().list(items, walk, pageCount, totalCount);
     }
 
     /**
@@ -65,6 +64,7 @@ public final class GitHubPageAccess {
      * @param <T> type of an item
      * @throws NullPointerException if {@code items}, {@code walk} or {@code taskCounts} is {@code null}
      * @throws IllegalArgumentException if {@code pageCount} is below one
+     * @throws IllegalStateException if initializing {@link GitHubPage} registers no factory
      */
     public static <T> GitHubPage<T> tasks(
             final List<T> items,
@@ -72,7 +72,7 @@ public final class GitHubPageAccess {
             final int pageCount,
             final @Nullable Integer totalCount,
             final GitHubTaskCounts taskCounts) {
-        return factory().tasks(items, walk, pageCount, totalCount, taskCounts);
+        return FACTORY.get().tasks(items, walk, pageCount, totalCount, taskCounts);
     }
 
     /**
@@ -85,10 +85,11 @@ public final class GitHubPageAccess {
      * @param <T> type of an item
      * @throws NullPointerException if {@code envelope} or {@code walk} is {@code null}
      * @throws IllegalArgumentException if {@code pageCount} is below one
+     * @throws IllegalStateException if initializing {@link GitHubPage} registers no factory
      */
     public static <T> GitHubPage<T> search(
             final GitHubSearchEnvelope<T> envelope, final PageWalk<GitHubPage<T>> walk, final int pageCount) {
-        return factory().search(envelope, walk, pageCount);
+        return FACTORY.get().search(envelope, walk, pageCount);
     }
 
     static void initialize(final Class<?> type) {
@@ -99,11 +100,8 @@ public final class GitHubPageAccess {
         }
     }
 
-    private static Factory factory() {
-        if (FACTORY.get() == null) {
-            initialize(GitHubPage.class);
-        }
-        return requireNonNull(FACTORY.get(), "factory");
+    static void initializePage() {
+        initialize(GitHubPage.class);
     }
 
     /** Builds pages. */

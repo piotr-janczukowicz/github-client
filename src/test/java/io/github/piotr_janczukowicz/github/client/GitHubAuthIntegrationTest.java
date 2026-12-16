@@ -58,7 +58,7 @@ class GitHubAuthIntegrationTest {
                 auth,
                 AGENT,
                 GitHubClientConfiguration.builder()
-                        .baseUri(URI.create(HTTP.baseUri() + "/"))
+                        .settings(s -> s.baseUri(URI.create(HTTP.baseUri() + "/")))
                         .build());
     }
 }

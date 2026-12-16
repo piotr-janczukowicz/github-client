@@ -1,7 +1,7 @@
 package io.github.piotr_janczukowicz.github.json;
 
 import io.github.piotr_janczukowicz.json.JsonCodec;
-import io.github.piotr_janczukowicz.testsupport.mapping.AbstractMappingTest;
+import io.github.piotr_janczukowicz.json.testsupport.AbstractMappingTest;
 
 abstract class GitHubMappingTest extends AbstractMappingTest {
 

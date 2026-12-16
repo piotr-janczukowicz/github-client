@@ -55,7 +55,7 @@ class GitHubCallerUploadTest {
     @Test
     void uploadCall_shouldAimAtTheConfiguredUploadsBase_whenSet() {
         final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
-                .baseUri(URI.create("http://localhost:8080/"))
+                .settings(s -> s.baseUri(URI.create("http://localhost:8080/")))
                 .uploadsUri(URI.create("http://localhost:9090/"))
                 .build();
         final GitHubCaller caller =
@@ -72,7 +72,7 @@ class GitHubCallerUploadTest {
                 GitHubClientConfiguration.builder().uploadsUri(URI.create("ftp://host/"));
 
         assertThat(catchThrowable(builder::build)).isInstanceOf(IllegalArgumentException.class);
-        assertThat(GitHubClientConfiguration.defaults().uploadsUri()).isEmpty();
+        assertThat(GitHubClientConfiguration.defaults().uploadsUri()).isNull();
     }
 
     @Test
@@ -172,7 +172,7 @@ class GitHubCallerUploadTest {
 
     private static GitHubClient proxiedClient(final String uploads, final HttpTransport transport) {
         final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
-                .baseUri(URI.create("http://localhost:8080/"))
+                .settings(s -> s.baseUri(URI.create("http://localhost:8080/")))
                 .uploadsUri(URI.create(uploads))
                 .build();
         return TestGitHubClients.defaultStack(transport, configuration);

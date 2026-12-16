@@ -9,8 +9,8 @@ import static io.github.piotr_janczukowicz.test.http.StubHttpServer.status;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.piotr_janczukowicz.http.client.HttpCall;
-import io.github.piotr_janczukowicz.testsupport.client.AbstractRedirectIntegrationTest;
-import io.github.piotr_janczukowicz.testsupport.client.WireVendor;
+import io.github.piotr_janczukowicz.http.testsupport.AbstractRedirectIntegrationTest;
+import io.github.piotr_janczukowicz.http.testsupport.WireVendor;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

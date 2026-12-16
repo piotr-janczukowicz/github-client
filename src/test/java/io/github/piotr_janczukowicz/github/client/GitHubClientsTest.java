@@ -52,7 +52,7 @@ class GitHubClientsTest {
 
     private static final URI API = URI.create("https://api.github.com/");
     private static final GitHubClientConfiguration CONFIGURATION =
-            GitHubClientConfiguration.builder().baseUri(API).build();
+            GitHubClientConfiguration.builder().settings(s -> s.baseUri(API)).build();
     private static final HttpCall USER = HttpCall.get("/user");
     private static final HttpCall POST_ISSUE = HttpCall.of(HttpMethod.POST, "/repos/owner/repo/issues");
     private static final HttpCall READ_ONLY_POST = new HttpCall(
@@ -82,7 +82,7 @@ class GitHubClientsTest {
         final GitHubClient client = GitHubClients.create(TestClients.auth(), TestClients.USER_AGENT, CONFIGURATION);
 
         try (client) {
-            assertThat(client.baseUri()).isEqualTo(CONFIGURATION.baseUri());
+            assertThat(client.baseUri()).isEqualTo(CONFIGURATION.settings().baseUri());
         }
     }
 
@@ -90,8 +90,9 @@ class GitHubClientsTest {
     void create_shouldUsePagination_whenConfigurationHasPagination() {
         final PaginationConfiguration pagination =
                 PaginationConfiguration.builder().maxPages(2).perPage(30).build();
-        final GitHubClientConfiguration configuration =
-                GitHubClientConfiguration.builder().pagination(pagination).build();
+        final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
+                .settings(s -> s.pagination(pagination))
+                .build();
 
         final GitHubClient client = GitHubClients.create(TestClients.auth(), TestClients.USER_AGENT, configuration);
 
@@ -114,7 +115,7 @@ class GitHubClientsTest {
     @Test
     void create_shouldExposeFlavorAndVersion_whenConfigurationIsGhes() {
         final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
-                .baseUri(TestHosts.GHES)
+                .settings(s -> s.baseUri(TestHosts.GHES))
                 .flavor(GitHubFlavor.GHES)
                 .ghesVersion(new GhesVersion(3, 22))
                 .build();
@@ -163,7 +164,7 @@ class GitHubClientsTest {
     @Test
     void create_shouldRefusePlainHttp_whenBaseUriIsNotLoopback() {
         final GitHubClientConfiguration plain = GitHubClientConfiguration.builder()
-                .baseUri(URI.create("http://ghe.example.test/api/v3/"))
+                .settings(s -> s.baseUri(URI.create("http://ghe.example.test/api/v3/")))
                 .build();
 
         final Throwable thrown =
@@ -209,7 +210,7 @@ class GitHubClientsTest {
     void createTokenClient_shouldCloseTheTransport_whenThePlainHttpBaseIsRefused() {
         final HttpTransport transport = HttpTransportMocks.mock();
         final GitHubClientConfiguration plain = GitHubClientConfiguration.builder()
-                .baseUri(URI.create("http://ghe.example.test/api/v3/"))
+                .settings(s -> s.baseUri(URI.create("http://ghe.example.test/api/v3/")))
                 .build();
 
         final Throwable thrown = catchThrowable(
@@ -279,7 +280,7 @@ class GitHubClientsTest {
     void assemble_shouldCloseTransport_whenBuildRefusesPlainHttp() {
         final HttpTransport transport = HttpTransportMocks.mock();
         final GitHubClientConfiguration plain = GitHubClientConfiguration.builder()
-                .baseUri(URI.create("http://ghe.example.test/api/v3/"))
+                .settings(s -> s.baseUri(URI.create("http://ghe.example.test/api/v3/")))
                 .build();
         final DefaultGitHubClient.Builder builder = ClientStacks.assemble(
                 transport, TestClients.auth(), TestClients.USER_AGENT, plain, GitHubClientsTest::retryingOver);
@@ -310,7 +311,7 @@ class GitHubClientsTest {
         final HttpTransport transport = HttpTransportMocks.mock();
         final GitHubClientConfiguration plainUploads = GitHubClientConfiguration.builder()
                 .uploadsUri(URI.create("http://uploads.example.test/"))
-                .allowInsecureHttp(true)
+                .settings(s -> s.allowInsecureHttp(true))
                 .build();
         final DefaultGitHubClient.Builder builder = ClientStacks.assemble(
                 transport, TestClients.auth(), TestClients.USER_AGENT, plainUploads, GitHubClientsTest::retryingOver);
@@ -388,7 +389,7 @@ class GitHubClientsTest {
     void defaultStack_shouldRunGetBeforePacedPost_whenOneSlotAndPostWaitsForInterval() throws Exception {
         final ScriptedTransport transport = ScriptedTransport.replying();
         final GitHubClientConfiguration oneSlot = GitHubClientConfiguration.builder()
-                .transport(seed -> seed.maxConcurrentRequests(1))
+                .settings(s -> s.transport(seed -> seed.maxConcurrentRequests(1)))
                 .build();
         final GitHubClient client = TestGitHubClients.defaultStack(transport.transport(), oneSlot, PACED_INTERVAL);
         final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -446,7 +447,7 @@ class GitHubClientsTest {
     void create_shouldReportToListenerAndObserver_whenConfigurationSetThem() {
         final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
                 .rateLimitListener(mock(GitHubRateLimitListener.class))
-                .callObserver(mock(HttpCallObserver.class))
+                .settings(s -> s.callObserver(mock(HttpCallObserver.class)))
                 .build();
 
         try (final GitHubClient client =

@@ -14,19 +14,18 @@ import io.github.piotr_janczukowicz.github.client.exception.GitHubValidationExce
 import io.github.piotr_janczukowicz.github.client.ratelimit.GitHubRateLimitSnapshot;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPage;
 import io.github.piotr_janczukowicz.github.pagination.GitHubPageRequest;
-import io.github.piotr_janczukowicz.http.HttpHeaders;
 import io.github.piotr_janczukowicz.http.client.AbstractHttpCaller;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
 import io.github.piotr_janczukowicz.http.client.HttpException;
 import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProviders;
+import io.github.piotr_janczukowicz.http.testsupport.CredentialCase;
+import io.github.piotr_janczukowicz.http.testsupport.ErrorCase;
+import io.github.piotr_janczukowicz.http.testsupport.WireList;
+import io.github.piotr_janczukowicz.http.testsupport.WireOptions;
+import io.github.piotr_janczukowicz.http.testsupport.WireVendor;
 import io.github.piotr_janczukowicz.json.JsonTypes;
 import io.github.piotr_janczukowicz.test.TestClients;
 import io.github.piotr_janczukowicz.test.http.StubHttpServer.StubResponse;
-import io.github.piotr_janczukowicz.testsupport.client.CredentialCase;
-import io.github.piotr_janczukowicz.testsupport.client.ErrorCase;
-import io.github.piotr_janczukowicz.testsupport.client.WireList;
-import io.github.piotr_janczukowicz.testsupport.client.WireOptions;
-import io.github.piotr_janczukowicz.testsupport.client.WireVendor;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -65,19 +64,9 @@ public final class GitHubWireVendor implements WireVendor<GitHubClient> {
 
     public static GitHubClientConfiguration.Builder configurationBuilder(final URI server, final WireOptions options) {
         return GitHubClientConfiguration.builder()
-                .baseUri(URI.create(server + API_ROOT + "/"))
+                .settings(options.settings(URI.create(server + API_ROOT + "/")))
                 .flavor(GitHubFlavor.GHES)
-                .ghesVersion(GhesVersion.supported().getLast())
-                .transport(transport -> transport
-                        .maxSlotWait(options.maxSlotWait())
-                        .connectTimeout(options.connectTimeout())
-                        .responseTimeout(options.responseTimeout())
-                        .maxResponseBytes(options.maxResponseBytes())
-                        .maxConcurrentRequests(options.maxConcurrentRequests()))
-                .retry(options.retry())
-                .pagination(options.pagination())
-                .mutationInterval(options.mutationInterval())
-                .defaultHeaders(HttpHeaders.of(options.defaultHeaders()));
+                .ghesVersion(GhesVersion.supported().getLast());
     }
 
     @Override

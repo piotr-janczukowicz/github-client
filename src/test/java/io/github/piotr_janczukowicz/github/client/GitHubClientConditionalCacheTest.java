@@ -164,8 +164,8 @@ class GitHubClientConditionalCacheTest {
                 .thenReturn(page(HttpStatus.OK.code(), "{}", ETAG, ETAG_VALUE))
                 .thenReturn(page(HttpStatus.OK.code(), "{}"));
         final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
-                .conditionalCache(
-                        ConditionalCacheConfiguration.builder().maxEntries(1).build())
+                .settings(s -> s.conditionalCache(
+                        ConditionalCacheConfiguration.builder().maxEntries(1).build()))
                 .build();
         final GitHubClient client = TestGitHubClients.defaultStack(transport, configuration);
         try (client) {
@@ -186,8 +186,8 @@ class GitHubClientConditionalCacheTest {
                 .thenReturn(page(HttpStatus.OK.code(), "{\"a\":1}", ETAG, ETAG_VALUE))
                 .thenReturn(page(HttpStatus.OK.code(), "{\"a\":1}"));
         final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
-                .conditionalCache(
-                        ConditionalCacheConfiguration.builder().maxBodyBytes(4).build())
+                .settings(s -> s.conditionalCache(
+                        ConditionalCacheConfiguration.builder().maxBodyBytes(4).build()))
                 .build();
         final GitHubClient client = TestGitHubClients.defaultStack(transport, configuration);
         try (client) {

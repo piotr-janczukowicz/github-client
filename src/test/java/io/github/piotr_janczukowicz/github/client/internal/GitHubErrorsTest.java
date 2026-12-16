@@ -21,11 +21,11 @@ import io.github.piotr_janczukowicz.http.HttpErrorBodies;
 import io.github.piotr_janczukowicz.http.HttpHeaders;
 import io.github.piotr_janczukowicz.http.HttpMethod;
 import io.github.piotr_janczukowicz.http.HttpResponse;
+import io.github.piotr_janczukowicz.http.HttpStatus;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
 import io.github.piotr_janczukowicz.http.client.internal.ErrorBodyReader;
 import io.github.piotr_janczukowicz.testsupport.UnitTest;
 import io.github.piotr_janczukowicz.util.FileUtils;
-import java.lang.reflect.Constructor;
 import java.net.URI;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -217,13 +217,52 @@ class GitHubErrorsTest {
     }
 
     @Test
-    void constructor_shouldThrow_whenCalledReflectively() throws Exception {
-        final Constructor<GitHubErrors> constructor = GitHubErrors.class.getDeclaredConstructor();
-        constructor.setAccessible(true);
+    void toException_shouldScrubValidationFields_whenTheBodyCarriesControlCharacters() {
+        final String json = "{\"message\":\"Bad\",\"errors\":[\"plain\\nforged\","
+                + "{\"resource\":\"Is\\u001bsue\",\"field\":\"ti\\u2028tle\"}]}";
 
-        final Throwable thrown = catchThrowable(constructor::newInstance);
+        final Parsed parsed = parsed(json.getBytes(StandardCharsets.UTF_8), 422, StandardCharsets.UTF_8);
 
-        assertThat(thrown).hasCauseInstanceOf(UnsupportedOperationException.class);
+        assertThat(parsed.errors())
+                .containsExactly(
+                        new GitHubValidationError(null, null, null, "plain forged"),
+                        new GitHubValidationError("Is sue", "ti tle", null, null));
+    }
+
+    @Test
+    void map_shouldReturnNotFoundWithGitHubMessage_whenDefaultCodecAndStatus404() {
+        final GitHubErrors errors = new GitHubErrors(Clock.systemUTC());
+        final HttpResponse response = new HttpResponse(
+                HttpStatus.NOT_FOUND.code(),
+                HttpHeaders.empty(),
+                HttpBody.of("{\"message\":\"Not Found\"}".getBytes(StandardCharsets.UTF_8)));
+
+        final RuntimeException exception = errors.map(HttpMethod.GET, response, REQUEST_URI);
+
+        assertThat(exception).isInstanceOf(GitHubNotFoundException.class).hasMessageContaining("Not Found");
+    }
+
+    @Test
+    void redirectFailure_shouldReturnAGitHubApiException_whenARedirectFails() {
+        final GitHubErrors errors = new GitHubErrors(Clock.systemUTC());
+        final HttpResponse response =
+                new HttpResponse(302, HttpHeaders.of(LOCATION, "https://elsewhere.example/"), HttpBody.absent());
+
+        final RuntimeException exception =
+                errors.redirectFailure(response, "redirect refused", "raw", HttpMethod.GET, REQUEST_URI);
+
+        assertThat(exception)
+                .isExactlyInstanceOf(GitHubApiException.class)
+                .hasMessage("redirect refused")
+                .extracting(failure -> ((GitHubApiException) failure).statusCode())
+                .isEqualTo(302);
+    }
+
+    @Test
+    void constructor_shouldThrowNullPointerException_whenTheClockIsNull() {
+        final Throwable thrown = catchThrowable(() -> new GitHubErrors(null));
+
+        assertThat(thrown).isInstanceOf(NullPointerException.class).hasMessageContaining("clock");
     }
 
     private record Parsed(

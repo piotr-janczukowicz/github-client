@@ -13,6 +13,7 @@ import io.github.piotr_janczukowicz.github.client.ratelimit.GitHubRateLimitListe
 import io.github.piotr_janczukowicz.github.client.ratelimit.GitHubRateLimitSnapshot;
 import io.github.piotr_janczukowicz.http.HttpHeaders;
 import io.github.piotr_janczukowicz.http.client.internal.RateLimitTracker;
+import io.github.piotr_janczukowicz.http.client.internal.ServiceClient;
 import io.github.piotr_janczukowicz.testsupport.MutableClock;
 import io.github.piotr_janczukowicz.testsupport.UnitTest;
 import java.time.Clock;
@@ -40,17 +41,6 @@ class GitHubRateLimitTrackingTest {
     private static final long WINDOW = 1_767_225_600L;
 
     @Test
-    void observe_shouldKeepLatestReceived_whenSnapshotsOfOneWindowArrive() {
-        final RateLimitTracker<GitHubRateLimitSnapshot> tracker = tracker(null, CLOCK);
-
-        tracker.observe(headers("core", 90, WINDOW));
-        tracker.observe(headers("core", 95, WINDOW));
-        tracker.observe(headers("core", 80, WINDOW));
-
-        assertThat(tracker.last("core").orElseThrow().remaining()).isEqualTo(80);
-    }
-
-    @Test
     void last_shouldReturnTheLatestQuotaOfAnyResource_whenSeveralResourcesWereSeen() {
         final RateLimitTracker<GitHubRateLimitSnapshot> tracker = tracker(null, CLOCK);
 
@@ -58,35 +48,6 @@ class GitHubRateLimitTrackingTest {
         tracker.observe(headers("search", 20, WINDOW));
 
         assertThat(tracker.last().orElseThrow().name()).isEqualTo("search");
-    }
-
-    @Test
-    void last_shouldBeEmpty_whenNoQuotaWasSeen() {
-        assertThat(tracker(null, CLOCK).last()).isEmpty();
-    }
-
-    @Test
-    void observe_shouldAcceptHigherRemaining_whenSameWindow() {
-        final RateLimitTracker<GitHubRateLimitSnapshot> tracker = tracker(null, CLOCK);
-
-        tracker.observe(headers("core", 10, WINDOW));
-        tracker.observe(headers("core", 50, WINDOW));
-
-        assertThat(tracker.last("core").orElseThrow().remaining()).isEqualTo(50);
-    }
-
-    @Test
-    void observe_shouldIgnoreEarlierWindow_whenItArrivesAfterALaterOne() {
-        final RateLimitTracker<GitHubRateLimitSnapshot> tracker = tracker(null, CLOCK);
-
-        tracker.observe(headers("core", 5, WINDOW + 3600));
-        tracker.observe(headers("core", 4000, WINDOW));
-
-        assertSoftly(softly -> {
-            softly.assertThat(tracker.last("core").orElseThrow().remaining()).isEqualTo(5);
-            softly.assertThat(tracker.last("core").orElseThrow().resetAt())
-                    .isEqualTo(Instant.ofEpochSecond(WINDOW + 3600));
-        });
     }
 
     @Test
@@ -108,17 +69,6 @@ class GitHubRateLimitTrackingTest {
                     .last()
                     .satisfies(snapshot -> softly.assertThat(snapshot.name()).isEqualTo("unknown"));
         });
-    }
-
-    @Test
-    void observe_shouldReplaceOlderWindow_whenResetIsLater() {
-        final RateLimitTracker<GitHubRateLimitSnapshot> tracker = tracker(null, CLOCK);
-
-        tracker.observe(headers("core", 3, WINDOW));
-        tracker.observe(headers("core", 100, WINDOW + 3600));
-        tracker.observe(headers("core", 1, WINDOW));
-
-        assertThat(tracker.last("core").orElseThrow().remaining()).isEqualTo(100);
     }
 
     @Test
@@ -145,25 +95,6 @@ class GitHubRateLimitTrackingTest {
         assertSoftly(softly -> {
             softly.assertThat(tracker.all()).isEmpty();
             softly.assertThat(seen).isEmpty();
-        });
-    }
-
-    @Test
-    void observe_shouldReportEverySnapshotToListener_whenTrackerDoesNotKeepIt() {
-        final List<GitHubRateLimitSnapshot> seen = new ArrayList<>();
-        final RateLimitTracker<GitHubRateLimitSnapshot> tracker = tracker(seen::add, CLOCK);
-
-        tracker.observe(headers("core", 80, WINDOW));
-        tracker.observe(headers("core", 95, WINDOW));
-        tracker.observe(headers("core", 95, WINDOW));
-        tracker.observe(headers("core", 4000, WINDOW - 3600));
-
-        assertSoftly(softly -> {
-            softly.assertThat(seen)
-                    .extracting(GitHubRateLimitSnapshot::remaining)
-                    .containsExactly(80, 95, 95, 4000);
-            softly.assertThat(seen.getFirst().observedAt()).isEqualTo(NOW);
-            softly.assertThat(tracker.last("core").orElseThrow().remaining()).isEqualTo(95);
         });
     }
 
@@ -224,30 +155,6 @@ class GitHubRateLimitTrackingTest {
                 "core"));
 
         assertThat(tracker.last("core").orElseThrow().used()).isEqualTo(7);
-    }
-
-    @Test
-    void observe_shouldNotifyListener_whenSnapshotIsNotStored() {
-        final List<GitHubRateLimitSnapshot> seen = new ArrayList<>();
-        final RateLimitTracker<GitHubRateLimitSnapshot> tracker = tracker(seen::add, CLOCK);
-
-        tracker.observe(headers("core", 80, WINDOW));
-        tracker.observe(headers("core", 80, WINDOW));
-
-        assertThat(seen).hasSize(2);
-    }
-
-    @Test
-    void observe_shouldNotFail_whenListenerThrows() {
-        final RateLimitTracker<GitHubRateLimitSnapshot> tracker = tracker(
-                snapshot -> {
-                    throw new IllegalStateException("listener broke");
-                },
-                CLOCK);
-
-        tracker.observe(headers("core", 80, WINDOW));
-
-        assertThat(tracker.last("core")).isPresent();
     }
 
     @Test
@@ -332,10 +239,7 @@ class GitHubRateLimitTrackingTest {
 
     private static RateLimitTracker<GitHubRateLimitSnapshot> tracker(
             final GitHubRateLimitListener listener, final Clock clock) {
-        return new RateLimitTracker<>(
-                GitHubRateLimitReading.INSTANCE,
-                GitHubRateLimitReading::read,
-                clock,
-                listener == null ? null : listener::onRateLimit);
+        return ServiceClient.tracker(
+                DefaultGitHubClient.PROFILE, clock, listener == null ? null : listener::onRateLimit);
     }
 }
