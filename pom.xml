@@ -5,7 +5,7 @@
   <parent>
     <groupId>io.github.piotr-janczukowicz</groupId>
     <artifactId>common-parent</artifactId>
-    <version>20</version>
+    <version>21</version>
     <relativePath/>
   </parent>
 
@@ -18,7 +18,7 @@
   <url>https://github.com/piotr-janczukowicz/github-client</url>
 
   <properties>
-    <common-modules.version>12-SNAPSHOT</common-modules.version>
+    <common-modules.version>12</common-modules.version>
     <junit.parallel.enabled>true</junit.parallel.enabled>
     <test.module.args>--add-modules jdk.httpserver --add-reads io.github.piotr_janczukowicz.githubclient=jdk.httpserver --add-opens io.github.piotr_janczukowicz.githubclient/io.github.piotr_janczukowicz.architecture=common.util --add-opens io.github.piotr_janczukowicz.githubclient/io.github.piotr_janczukowicz.test=ALL-UNNAMED --add-opens io.github.piotr_janczukowicz.githubclient/io.github.piotr_janczukowicz.test.model=tools.jackson.databind,ALL-UNNAMED</test.module.args>
   </properties>
