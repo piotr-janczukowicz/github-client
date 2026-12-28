@@ -2,9 +2,9 @@ name: Release
 
 # Run by hand on the default branch. Deploys the next version to GitHub Packages, tags it and creates the GitHub
 # release, then opens the pull request for the next -SNAPSHOT version. The steps live in common-parent
-# (reusable-release-package.yml and reusable-next-snapshot.yml); the deploy waits for a green Main run of the same
-# commit. If the deploy fails after it uploaded some files, GitHub Packages may refuse the same version again: delete
-# that package version, then run the workflow again.
+# (reusable-release-package.yml and reusable-next-snapshot.yml). The deploy skips tests and checks: the commit on main
+# has passed them in its pull request. If the deploy fails after it uploaded some files, GitHub Packages may refuse the
+# same version again: delete that package version, then run the workflow again.
 on:
   workflow_dispatch:
 
@@ -18,11 +18,10 @@ concurrency:
 jobs:
   release:
     permissions:
-      actions: read
       contents: write
       packages: write
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-    uses: piotr-janczukowicz/common-parent/.github/workflows/reusable-release-package.yml@b9dd93c013275fc05f2c815d2157fdcd344af131 # v20
+    uses: piotr-janczukowicz/common-parent/.github/workflows/reusable-release-package.yml@e26bcda8d8aa7235afba5eeb71da96345363e038 # v21
     secrets: inherit
 
   next-snapshot:
@@ -30,7 +29,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    uses: piotr-janczukowicz/common-parent/.github/workflows/reusable-next-snapshot.yml@b9dd93c013275fc05f2c815d2157fdcd344af131 # v20
+    uses: piotr-janczukowicz/common-parent/.github/workflows/reusable-next-snapshot.yml@e26bcda8d8aa7235afba5eeb71da96345363e038 # v21
     secrets: inherit
     with:
       tag: v${{ needs.release.outputs.release }}
