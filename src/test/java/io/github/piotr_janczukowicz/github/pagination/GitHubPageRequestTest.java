@@ -124,6 +124,17 @@ class GitHubPageRequestTest {
     }
 
     @Test
+    void before_shouldLeavePageSizeUnset_whenOnlyBeforeProvided() {
+        final GitHubCursorRequest request = GitHubCursorRequest.before("token");
+
+        assertSoftly(softly -> {
+            softly.assertThat(request.before()).isEqualTo("token");
+            softly.assertThat(request.after()).isNull();
+            softly.assertThat(request.pageSize()).isNull();
+        });
+    }
+
+    @Test
     void constructor_shouldThrow_whenBeforeAndAfterBothPresent() {
         final Throwable thrown = catchThrowable(() -> new GitHubCursorRequest("b", "a", null));
 

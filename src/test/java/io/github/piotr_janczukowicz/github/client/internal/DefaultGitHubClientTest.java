@@ -8,6 +8,7 @@ import io.github.piotr_janczukowicz.github.client.GhesVersion;
 import io.github.piotr_janczukowicz.github.client.GitHubClient;
 import io.github.piotr_janczukowicz.github.client.GitHubClientConfiguration;
 import io.github.piotr_janczukowicz.github.client.GitHubFlavor;
+import io.github.piotr_janczukowicz.http.client.HttpCall;
 import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProviders;
 import io.github.piotr_janczukowicz.http.client.internal.ClientBuilds;
 import io.github.piotr_janczukowicz.test.TestClients;
@@ -15,6 +16,7 @@ import io.github.piotr_janczukowicz.test.http.ScriptedTransport;
 import io.github.piotr_janczukowicz.testsupport.UnitTest;
 import java.net.URI;
 import java.util.List;
+import java.util.Optional;
 import nl.altindag.log.LogCaptor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
@@ -71,6 +73,64 @@ class DefaultGitHubClientTest {
     }
 
     @Test
+    void build_shouldSendToTheApiRoot_whenTheBaseUriHasNoTrailingSlash() throws Exception {
+        final ScriptedTransport scripted = ScriptedTransport.replying();
+        final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
+                .settings(s -> s.baseUri(URI.create("http://127.0.0.1:8080/api/v3")))
+                .flavor(GitHubFlavor.GHES)
+                .ghesVersion(GhesVersion.supported().getLast())
+                .build();
+
+        try (GitHubClient client = DefaultGitHubClient.builder(
+                        scripted.transport(), configuration, AuthenticationProviders.bearer("t"))
+                .userAgent(TestClients.USER_AGENT)
+                .build()) {
+            client.execute(HttpCall.get("/repos/o/r"));
+        }
+
+        assertThat(scripted.request(0).uri().getPath()).isEqualTo("/api/v3/repos/o/r");
+    }
+
+    @Test
+    void build_shouldDeriveConsoleAndUploads_whenTheGhesBaseHasNoTrailingSlash() {
+        final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
+                .settings(s -> s.baseUri(URI.create("https://ghes.example.test/api/v3")))
+                .build();
+
+        final URI console;
+        final Optional<URI> uploads;
+        try (GitHubClient client = DefaultGitHubClient.builder(
+                        ScriptedTransport.replying().transport(), configuration, AuthenticationProviders.bearer("t"))
+                .userAgent(TestClients.USER_AGENT)
+                .build()) {
+            console = client.management().baseUri();
+            uploads = client.uploadsUri();
+        }
+
+        assertSoftly(softly -> {
+            softly.assertThat(console).isEqualTo(URI.create("https://ghes.example.test/manage/v1/"));
+            softly.assertThat(uploads).contains(URI.create("https://ghes.example.test/api/uploads/"));
+        });
+    }
+
+    @Test
+    void build_shouldImplyGhes_whenTheBaseUriHasNoTrailingSlash() {
+        final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
+                .settings(s -> s.baseUri(URI.create("https://ghes.example.test/api/v3")))
+                .build();
+
+        final GitHubFlavor flavor;
+        try (GitHubClient client = DefaultGitHubClient.builder(
+                        ScriptedTransport.replying().transport(), configuration, AuthenticationProviders.bearer("t"))
+                .userAgent(TestClients.USER_AGENT)
+                .build()) {
+            flavor = client.flavor();
+        }
+
+        assertThat(flavor).isEqualTo(GitHubFlavor.GHES);
+    }
+
+    @Test
     void flavor_shouldBeTheConfiguredOne_whenTheConfigurationSetsIt() {
         final GitHubClientConfiguration configuration =
                 GitHubClientConfiguration.builder().flavor(GitHubFlavor.GHEC).build();
@@ -86,7 +146,7 @@ class DefaultGitHubClientTest {
     @Test
     void flavor_shouldBeGhec_whenNoneIsSetAndTheBaseIsADataResidencyHost() {
         final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
-                .baseUri(URI.create("https://api.octocorp.ghe.com/"))
+                .settings(s -> s.baseUri(URI.create("https://api.octocorp.ghe.com/")))
                 .build();
 
         try (GitHubClient client = DefaultGitHubClient.builder(
@@ -100,7 +160,7 @@ class DefaultGitHubClientTest {
     @Test
     void flavor_shouldBeGhes_whenNoneIsSetAndTheBaseIsAGhesApi() {
         final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
-                .baseUri(URI.create("https://ghe.example.test/api/v3/"))
+                .settings(s -> s.baseUri(URI.create("https://ghe.example.test/api/v3/")))
                 .build();
 
         try (GitHubClient client = DefaultGitHubClient.builder(

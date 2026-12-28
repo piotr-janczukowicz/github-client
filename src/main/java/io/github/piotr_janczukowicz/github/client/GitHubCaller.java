@@ -15,6 +15,7 @@ import io.github.piotr_janczukowicz.http.client.AbstractHttpCaller;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
 import io.github.piotr_janczukowicz.http.uri.HttpUris;
 import io.github.piotr_janczukowicz.json.JsonCodec;
+import io.github.piotr_janczukowicz.pagination.internal.ListWalks;
 import java.io.IOException;
 import java.net.URI;
 import java.util.Arrays;
@@ -162,7 +163,7 @@ public final class GitHubCaller extends AbstractHttpCaller {
      */
     public HttpCall pageParameters(
             final HttpCall call, final GitHubPageRequest request, final Set<GitHubPageRequestKind> kinds) {
-        return GitHubListQueries.pageParameters(call, request, kinds, client.pagination());
+        return ListWalks.pageParameters(call, request, GitHubListQueries.INSTANCE, kinds, client.pagination());
     }
 
     /**

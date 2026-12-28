@@ -1,7 +1,5 @@
 package io.github.piotr_janczukowicz.github.client.internal;
 
-import static io.github.piotr_janczukowicz.http.HttpHeaderNames.ACCEPT;
-import static io.github.piotr_janczukowicz.http.HttpHeaderNames.USER_AGENT;
 import static io.github.piotr_janczukowicz.util.ValidationUtils.requireNonNull;
 
 import io.github.piotr_janczukowicz.github.GitHubHeaders;
@@ -16,29 +14,41 @@ import io.github.piotr_janczukowicz.http.HttpHeaderNames;
 import io.github.piotr_janczukowicz.http.HttpHeaders;
 import io.github.piotr_janczukowicz.http.HttpUserAgents;
 import io.github.piotr_janczukowicz.http.client.HttpClient;
+import io.github.piotr_janczukowicz.http.client.ServiceClientSettings;
 import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProvider;
 import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProviders;
 import io.github.piotr_janczukowicz.http.client.internal.ClientBuilds;
 import io.github.piotr_janczukowicz.http.client.internal.HttpOriginGuard;
 import io.github.piotr_janczukowicz.http.client.internal.RateLimitTracker;
+import io.github.piotr_janczukowicz.http.client.internal.ServiceClient;
 import io.github.piotr_janczukowicz.http.transport.HttpTransport;
 import io.github.piotr_janczukowicz.http.uri.HttpUris;
 import io.github.piotr_janczukowicz.pagination.PaginationConfiguration;
 import java.net.URI;
 import java.time.Clock;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 
-public final class DefaultGitHubClient extends HttpClient implements GitHubClient {
+/**
+ * The {@link GitHubClient} over a {@link HttpClient}: it resolves request paths against the API root, lets a
+ * {@code POST} reach the GraphQL endpoint and the uploads origin, sends {@code Accept}, {@code User-Agent} and
+ * {@code X-GitHub-Api-Version} with every request, and gives a GitHub Enterprise Server client a view of its management
+ * console. Create it through {@link GitHubClients}; this type is not part of the supported API.
+ */
+public final class DefaultGitHubClient extends ServiceClient<GitHubRateLimitSnapshot> implements GitHubClient {
+
+    // The representation of a GitHub response depends on Accept and on the REST API version, so both key the cache.
+    static final Profile<GitHubRateLimitSnapshot> PROFILE = new Profile<>(
+            "GitHub",
+            GitHubCredentialHeaders.NAMES,
+            Set.of(HttpHeaderNames.ACCEPT, GitHubHeaders.API_VERSION),
+            GitHubRateLimitReading.INSTANCE,
+            GitHubRateLimitReading::read,
+            GitHubSsoHeaders::logPartialResults);
 
     private static final String DEFAULT_ACCEPT = "application/vnd.github+json";
-    private static final Set<String> CREDENTIAL_HEADERS = Set.of(HttpHeaderNames.AUTHORIZATION);
 
-    private final PaginationConfiguration pagination;
-    private final RateLimitTracker<GitHubRateLimitSnapshot> rateLimits;
     private final GitHubFlavor flavor;
     private final @Nullable GitHubFlavor enforcedFlavor;
     private final @Nullable GhesVersion ghesVersion;
@@ -56,7 +66,8 @@ public final class DefaultGitHubClient extends HttpClient implements GitHubClien
      * @param ghesVersion release of a {@link GitHubFlavor#GHES} client, or {@code null}
      * @param management console view of a GitHub Enterprise Server client, or {@code null}
      * @param uploadsUri configured uploads base, or {@code null} to derive it from the base URI
-     * @throws NullPointerException if {@code http}, {@code pagination} or {@code rateLimits} is {@code null}
+     * @throws NullPointerException if {@code http}, {@code pagination}, {@code rateLimits} or {@code flavor} is
+     *     {@code null}
      */
     DefaultGitHubClient(
             final HttpClient.Builder http,
@@ -67,9 +78,7 @@ public final class DefaultGitHubClient extends HttpClient implements GitHubClien
             final @Nullable GhesVersion ghesVersion,
             final @Nullable GitHubClient management,
             final @Nullable URI uploadsUri) {
-        super(http);
-        this.pagination = requireNonNull(pagination, "pagination");
-        this.rateLimits = requireNonNull(rateLimits, "rateLimits");
+        super(http, pagination, rateLimits);
         this.flavor = requireNonNull(flavor, "flavor");
         this.enforcedFlavor = enforcedFlavor;
         this.ghesVersion = ghesVersion;
@@ -114,26 +123,6 @@ public final class DefaultGitHubClient extends HttpClient implements GitHubClien
                             + HttpUris.describeSafe(baseUri()) + ", the flavor is " + flavor);
         }
         return management;
-    }
-
-    @Override
-    public Optional<GitHubRateLimitSnapshot> lastRateLimit() {
-        return rateLimits.last();
-    }
-
-    @Override
-    public Optional<GitHubRateLimitSnapshot> lastRateLimit(final String name) {
-        return rateLimits.last(name);
-    }
-
-    @Override
-    public Map<String, GitHubRateLimitSnapshot> lastRateLimits() {
-        return rateLimits.all();
-    }
-
-    @Override
-    public PaginationConfiguration pagination() {
-        return pagination;
     }
 
     /**
@@ -200,11 +189,12 @@ public final class DefaultGitHubClient extends HttpClient implements GitHubClien
          *     and the configuration does not allow insecure http
          */
         public DefaultGitHubClient build() {
+            final ServiceClientSettings settings = configuration.settings();
             return ClientBuilds.build(
                     transport,
-                    "GitHub",
-                    configuration.baseUri(),
-                    configuration.allowInsecureHttp(),
+                    PROFILE.vendor(),
+                    settings.baseUri(),
+                    settings.allowInsecureHttp(),
                     userAgent,
                     this::describe,
                     this::construct);
@@ -224,52 +214,47 @@ public final class DefaultGitHubClient extends HttpClient implements GitHubClien
         }
 
         private String describe() {
+            final GhesVersion ghesVersion = configuration.ghesVersion();
             return "flavor " + flavorOf(configuration) + ", GHES version "
-                    + configuration.ghesVersion().map(GhesVersion::toString).orElse("none") + ", API version "
-                    + API_VERSION;
+                    + (ghesVersion != null ? ghesVersion.toString() : "none") + ", API version " + API_VERSION;
         }
 
         private DefaultGitHubClient construct(final String agent) {
-            configuration
-                    .uploadsUri()
-                    .ifPresent(uploads -> HttpUris.requireSecureOrAllowed(
-                            uploads, "GitHub uploads", configuration.allowInsecureHttp()));
+            final ServiceClientSettings settings = configuration.settings();
+            final URI uploadsUri = configuration.uploadsUri();
+            if (uploadsUri != null) {
+                HttpUris.requireSecureOrAllowed(uploadsUri, "GitHub uploads", settings.allowInsecureHttp());
+            }
+            final GitHubApiBase apiBase = GitHubApiBase.of(settings.baseUri());
             final GitHubRateLimitListener listener = configuration.rateLimitListener();
-            final RateLimitTracker<GitHubRateLimitSnapshot> tracker = new RateLimitTracker<>(
-                    GitHubRateLimitReading.INSTANCE,
-                    GitHubRateLimitReading::read,
-                    clock,
-                    listener == null ? null : listener::onRateLimit);
-            final URI uploadsUri = configuration.uploadsUri().orElse(null);
+            final RateLimitTracker<GitHubRateLimitSnapshot> tracker =
+                    tracker(PROFILE, clock, listener == null ? null : listener::onRateLimit);
             return new DefaultGitHubClient(
-                    httpBuilder(
-                            tracker,
-                            configuration.baseUri(),
-                            GitHubApiBase.of(configuration.baseUri()).originGuard(uploadsUri),
-                            auth,
-                            agent),
-                    configuration.pagination(),
+                    httpBuilder(tracker, apiBase.apiUri(), apiBase.originGuard(uploadsUri), auth, agent),
+                    settings.pagination(),
                     tracker,
                     flavorOf(configuration),
-                    configuration.flavor().orElse(null),
-                    configuration.ghesVersion().orElse(null),
-                    managementView(tracker, agent),
+                    configuration.flavor(),
+                    configuration.ghesVersion(),
+                    managementView(apiBase, tracker, agent),
                     uploadsUri);
         }
 
         private static GitHubFlavor flavorOf(final GitHubClientConfiguration configuration) {
-            return configuration
-                    .flavor()
-                    .orElseGet(() -> GitHubApiBase.of(configuration.baseUri()).impliedFlavor());
+            final GitHubFlavor configured = configuration.flavor();
+            return configured != null
+                    ? configured
+                    : GitHubApiBase.of(configuration.settings().baseUri()).impliedFlavor();
         }
 
         // The console of a GHES host, https://HOST/manage/v1/: the same stack, an origin guard of its own and no auth.
         private @Nullable GitHubClient managementView(
-                final RateLimitTracker<GitHubRateLimitSnapshot> tracker, final String agent) {
-            final GitHubFlavor flavor = configuration.flavor().orElse(null);
+                final GitHubApiBase apiBase,
+                final RateLimitTracker<GitHubRateLimitSnapshot> tracker,
+                final String agent) {
+            final GitHubFlavor flavor = configuration.flavor();
             final boolean isGhesFlavor = flavor == null || flavor == GitHubFlavor.GHES;
-            final Optional<URI> console =
-                    GitHubApiBase.of(configuration.baseUri()).consoleUri();
+            final Optional<URI> console = apiBase.consoleUri();
             if (!isGhesFlavor || console.isEmpty()) {
                 return null;
             }
@@ -281,11 +266,11 @@ public final class DefaultGitHubClient extends HttpClient implements GitHubClien
                             new HttpOriginGuard(consoleUri),
                             AuthenticationProviders.none(),
                             agent),
-                    configuration.pagination(),
+                    configuration.settings().pagination(),
                     tracker,
                     GitHubFlavor.GHES,
                     flavor,
-                    configuration.ghesVersion().orElse(null),
+                    configuration.ghesVersion(),
                     null,
                     null);
         }
@@ -296,29 +281,21 @@ public final class DefaultGitHubClient extends HttpClient implements GitHubClien
                 final HttpOriginGuard originGuard,
                 final AuthenticationProvider authentication,
                 final String agent) {
-            return ClientBuilds.http(
+            final ServiceClientSettings settings = configuration.settings();
+            return http(
                     transport,
                     baseUri,
-                    githubHeaders(configuration.defaultHeaders(), agent),
+                    defaultHeaders(
+                            DEFAULT_ACCEPT,
+                            agent,
+                            HttpHeaders.of(GitHubHeaders.API_VERSION, API_VERSION),
+                            settings.defaultHeaders()),
                     originGuard,
-                    new GitHubErrorMapper(clock),
+                    new GitHubErrors(clock),
                     authentication,
-                    CREDENTIAL_HEADERS,
-                    responseHeadersObserver(tracker),
-                    configuration.callObserver());
-        }
-
-        private static Consumer<HttpHeaders> responseHeadersObserver(
-                final RateLimitTracker<GitHubRateLimitSnapshot> tracker) {
-            return headers -> {
-                tracker.observe(headers);
-                GitHubSsoHeaders.logPartialResults(headers);
-            };
-        }
-
-        private static HttpHeaders githubHeaders(final HttpHeaders defaultHeaders, final String userAgent) {
-            return HttpHeaders.of(ACCEPT, DEFAULT_ACCEPT, USER_AGENT, userAgent, GitHubHeaders.API_VERSION, API_VERSION)
-                    .merge(defaultHeaders);
+                    PROFILE,
+                    tracker,
+                    settings.callObserver());
         }
     }
 }

@@ -112,7 +112,7 @@ class GitHubClientTest {
     void get_shouldApplyExtraHeaders_whenHttpHeadersProvided() throws IOException {
         when(transport.execute(any())).thenReturn(okResponse());
         final GitHubClientConfiguration config = TestClients.configurationBuilder(GITHUB_BASE)
-                .defaultHeaders(HttpHeaders.of("X-Custom", "from-headers"))
+                .settings(s -> s.defaultHeaders(HttpHeaders.of("X-Custom", "from-headers")))
                 .build();
 
         try (final GitHubClient client = TestGitHubClients.raw(transport, config, TestClients.auth())) {
@@ -436,7 +436,8 @@ class GitHubClientTest {
         when(transport.execute(any())).thenReturn(okResponse());
 
         final GitHubClientConfiguration config = TestClients.configurationBuilder(GITHUB_BASE)
-                .defaultHeaders(HttpHeaders.of(Map.of(ACCEPT, "application/json", "X-Custom", "value")))
+                .settings(
+                        s -> s.defaultHeaders(HttpHeaders.of(Map.of(ACCEPT, "application/json", "X-Custom", "value"))))
                 .build();
 
         try (final GitHubClient client = TestGitHubClients.raw(transport, config, TestClients.auth())) {
@@ -552,7 +553,7 @@ class GitHubClientTest {
     void build_shouldBuild_whenPlainHttpIsAllowedExplicitly() {
         final GitHubClientConfiguration config = TestClients.configurationBuilder(
                         URI.create("http://api.example.test/"))
-                .allowInsecureHttp(true)
+                .settings(s -> s.allowInsecureHttp(true))
                 .build();
         try (final GitHubClient client = DefaultGitHubClient.builder(transport, config, TestClients.auth())
                 .userAgent(TestClients.USER_AGENT)
@@ -691,7 +692,7 @@ class GitHubClientTest {
                 PaginationConfiguration.builder().maxPages(2).perPage(30).build();
 
         final GitHubClientConfiguration config = TestClients.configurationBuilder(GITHUB_BASE)
-                .pagination(pagination)
+                .settings(s -> s.pagination(pagination))
                 .build();
 
         final GitHubClient client = DefaultGitHubClient.builder(transport, config, TestClients.auth())
@@ -862,7 +863,8 @@ class GitHubClientTest {
     void pagination_shouldExposeMaxPages_whenCustomConfig() {
         final Integer maxPages;
         final GitHubClientConfiguration config = TestClients.configurationBuilder(GITHUB_BASE)
-                .pagination(PaginationConfiguration.builder().maxPages(7).build())
+                .settings(s -> s.pagination(
+                        PaginationConfiguration.builder().maxPages(7).build()))
                 .build();
         try (final GitHubClient client = DefaultGitHubClient.builder(transport, config, TestClients.auth())
                 .userAgent(TestClients.USER_AGENT)
@@ -1370,7 +1372,7 @@ class GitHubClientTest {
                         HttpBody.absent()))
                 .thenReturn(okResponse());
         final GitHubClientConfiguration config = TestClients.configurationBuilder(GITHUB_BASE)
-                .defaultHeaders(HttpHeaders.of(Map.of("X-Custom", "secret")))
+                .settings(s -> s.defaultHeaders(HttpHeaders.of(Map.of("X-Custom", "secret"))))
                 .build();
 
         try (final GitHubClient client = TestGitHubClients.raw(transport, config, TestClients.auth())) {
@@ -1463,7 +1465,7 @@ class GitHubClientTest {
                         HttpBody.absent()))
                 .thenReturn(okResponse());
         final GitHubClientConfiguration config = TestClients.configurationBuilder(URI.create("http://example.test/"))
-                .allowInsecureHttp(true)
+                .settings(s -> s.allowInsecureHttp(true))
                 .build();
 
         try (final GitHubClient client = DefaultGitHubClient.builder(transport, config, TestClients.auth())
@@ -1507,7 +1509,7 @@ class GitHubClientTest {
                         HttpBody.absent()))
                 .thenReturn(okResponse());
         final GitHubClientConfiguration config = TestClients.configurationBuilder(URI.create("http://example.test/"))
-                .allowInsecureHttp(true)
+                .settings(s -> s.allowInsecureHttp(true))
                 .build();
 
         try (final GitHubClient client = DefaultGitHubClient.builder(transport, config, TestClients.auth())
@@ -1528,7 +1530,7 @@ class GitHubClientTest {
                         HttpBody.absent()))
                 .thenReturn(okResponse());
         final GitHubClientConfiguration config = TestClients.configurationBuilder(URI.create("http://example.test/"))
-                .allowInsecureHttp(true)
+                .settings(s -> s.allowInsecureHttp(true))
                 .build();
 
         try (final GitHubClient client = DefaultGitHubClient.builder(transport, config, TestClients.auth())
@@ -1770,7 +1772,7 @@ class GitHubClientTest {
     void get_shouldMergeHeadersInOrder_whenDefaultsExtraAndOverlayPresent() throws IOException {
         when(transport.execute(any())).thenReturn(okResponse());
         final GitHubClientConfiguration config = TestClients.configurationBuilder(GITHUB_BASE)
-                .defaultHeaders(HttpHeaders.of(ACCEPT, "application/json", "X-Extra", "from-config"))
+                .settings(s -> s.defaultHeaders(HttpHeaders.of(ACCEPT, "application/json", "X-Extra", "from-config")))
                 .build();
 
         try (final GitHubClient client = TestGitHubClients.raw(transport, config, TestClients.auth())) {

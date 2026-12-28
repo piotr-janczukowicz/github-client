@@ -49,7 +49,9 @@ class ClientStacksRateLimitTest {
                         scripted.transport(),
                         AuthenticationProviders.bearer("token"),
                         "github-test/1.0",
-                        GitHubClientConfiguration.builder().baseUri(BASE).build(),
+                        GitHubClientConfiguration.builder()
+                                .settings(s -> s.baseUri(BASE))
+                                .build(),
                         (transport, retry, detector) -> {
                             installed.set(detector);
                             return transport;
@@ -247,7 +249,7 @@ class ClientStacksRateLimitTest {
                 "X-RateLimit-Resource", "core"));
         final List<GitHubRateLimitSnapshot> told = new ArrayList<>();
         final GitHubClientConfiguration configuration = GitHubClientConfiguration.builder()
-                .baseUri(BASE)
+                .settings(s -> s.baseUri(BASE))
                 .rateLimitListener(told::add)
                 .build();
 
@@ -302,7 +304,10 @@ class ClientStacksRateLimitTest {
 
     private DefaultGitHubClient client(final ScriptedTransport scripted) {
         return client(
-                scripted, GitHubClientConfiguration.builder().baseUri(BASE).build());
+                scripted,
+                GitHubClientConfiguration.builder()
+                        .settings(s -> s.baseUri(BASE))
+                        .build());
     }
 
     private DefaultGitHubClient client(
@@ -385,7 +390,7 @@ class ClientStacksRateLimitTest {
 
     private static GitHubClientConfiguration prefixed() {
         return GitHubClientConfiguration.builder()
-                .baseUri(URI.create("https://gateway.example/github/"))
+                .settings(s -> s.baseUri(URI.create("https://gateway.example/github/")))
                 .build();
     }
 

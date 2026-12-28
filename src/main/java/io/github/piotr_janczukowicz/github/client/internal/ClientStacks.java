@@ -2,26 +2,20 @@ package io.github.piotr_janczukowicz.github.client.internal;
 
 import static io.github.piotr_janczukowicz.util.ValidationUtils.requireNonNull;
 
-import io.github.piotr_janczukowicz.github.GitHubHeaders;
 import io.github.piotr_janczukowicz.github.client.GitHubClientConfiguration;
-import io.github.piotr_janczukowicz.http.HttpHeaderNames;
+import io.github.piotr_janczukowicz.http.client.ServiceClientSettings;
 import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProvider;
 import io.github.piotr_janczukowicz.http.client.internal.ClientStack;
 import io.github.piotr_janczukowicz.http.transport.HttpTransport;
 import io.github.piotr_janczukowicz.http.transport.RetryConfiguration;
 import io.github.piotr_janczukowicz.http.transport.RetryingHttpTransport;
 import java.net.URI;
-import java.util.Set;
 
 /**
  * Builds the transport stack and the client on it. Exported only to the modules that build clients over their own
  * transport; it is not part of the API.
  */
 public final class ClientStacks {
-
-    // The representation of a GitHub response depends on Accept and on the REST API version, so both key the cache.
-    private static final Set<String> CONDITIONAL_CACHE_VARYING_HEADERS =
-            Set.of(HttpHeaderNames.ACCEPT, GitHubHeaders.API_VERSION);
 
     private ClientStacks() {
         throw new UnsupportedOperationException("Utility class");
@@ -61,17 +55,14 @@ public final class ClientStacks {
             final String userAgent,
             final GitHubClientConfiguration configuration,
             final ClientStack.RetryLayer retrying) {
+        final ServiceClientSettings settings =
+                requireNonNull(configuration, "configuration").settings();
         return ClientStack.assembleClient(
                 base,
-                requireNonNull(configuration, "configuration").transport(),
-                configuration.retry(),
-                new GitHubRateLimitDetector(configuration.baseUri()),
-                configuration.mutationInterval(),
-                configuration.conditionalCache(),
-                CONDITIONAL_CACHE_VARYING_HEADERS,
+                settings,
+                new GitHubRateLimitDetector(GitHubApiBase.of(settings.baseUri()).apiUri()),
+                DefaultGitHubClient.PROFILE,
                 retrying,
-                "GitHub",
-                configuration.baseUri(),
                 stack -> DefaultGitHubClient.builder(stack, configuration, auth).userAgent(userAgent));
     }
 }

@@ -39,12 +39,11 @@ public final class GitHubApiBase {
     private final URI uri;
 
     private GitHubApiBase(final URI uri) {
-        HttpUris.withTrailingSlash(requireNonNull(uri, "uri"), "baseUri");
-        this.uri = uri;
+        this.uri = HttpUris.withTrailingSlash(requireNonNull(uri, "uri"), "baseUri");
     }
 
     /**
-     * Creates the base of a client.
+     * Creates the base of a client. A base URI without a trailing slash is read as if it had one.
      *
      * @param uri base URI of a client
      * @return the base
@@ -53,6 +52,15 @@ public final class GitHubApiBase {
      */
     public static GitHubApiBase of(final URI uri) {
         return new GitHubApiBase(uri);
+    }
+
+    /**
+     * The root that request paths resolve against: the base URI with a trailing slash.
+     *
+     * @return the API root
+     */
+    public URI apiUri() {
+        return uri;
     }
 
     /**

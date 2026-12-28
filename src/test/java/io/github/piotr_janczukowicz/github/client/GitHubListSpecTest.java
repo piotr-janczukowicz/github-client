@@ -349,6 +349,30 @@ class GitHubListSpecTest {
     }
 
     @Test
+    void firstPage_shouldStartAtTheFirstIndex_whenAStartIndexOnlySpecIsGivenNone() throws IOException {
+        final GitHubListSpec<String> spec =
+                GitHubListSpec.wrappedStartIndex(Wrapper.class, Wrapper::items, Wrapper::total);
+        final ScriptedTransport script = ScriptedTransport.replying(HttpResponses.ok(WRAPPED_BODY));
+
+        firstPage(spec, script, GitHubPageRequest.none());
+
+        assertThat(script.request(0).uri()).hasToString("https://api.github.com/x?startIndex=1");
+    }
+
+    @Test
+    void firstPage_shouldRefuseAPageSize_whenTheSpecTakesNone() {
+        final GitHubListSpec<String> spec = GitHubListSpec.since(STRINGS).withoutPerPage();
+        final ScriptedTransport script = ScriptedTransport.replying(HttpResponses.ok("[]"));
+        final GitHubPageRequest sized = GitHubSinceRequest.first(20);
+
+        final Throwable thrown = catchThrowable(() -> firstPage(spec, script, sized));
+
+        assertThat(thrown)
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("unsupported pagination request: this list does not accept a page size");
+    }
+
+    @Test
     void since_shouldThrow_whenTypeNull() {
         final Throwable thrown = catchThrowable(() -> GitHubListSpec.since(null));
 

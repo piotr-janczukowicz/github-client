@@ -22,13 +22,13 @@ import io.github.piotr_janczukowicz.github.client.ratelimit.GitHubRateLimitSnaps
 import io.github.piotr_janczukowicz.http.HttpBody;
 import io.github.piotr_janczukowicz.http.client.HttpCall;
 import io.github.piotr_janczukowicz.http.client.authentication.AuthenticationProviders;
+import io.github.piotr_janczukowicz.http.testsupport.AbstractRateLimitIntegrationTest;
+import io.github.piotr_janczukowicz.http.testsupport.WireOptions;
+import io.github.piotr_janczukowicz.http.testsupport.WireVendor;
 import io.github.piotr_janczukowicz.http.transport.RateLimitEvent;
 import io.github.piotr_janczukowicz.http.transport.RateLimitEvent.Type;
 import io.github.piotr_janczukowicz.test.TestClients;
 import io.github.piotr_janczukowicz.test.http.StubHttpServer.StubResponse;
-import io.github.piotr_janczukowicz.testsupport.client.AbstractRateLimitIntegrationTest;
-import io.github.piotr_janczukowicz.testsupport.client.WireOptions;
-import io.github.piotr_janczukowicz.testsupport.client.WireVendor;
 import io.github.piotr_janczukowicz.util.DateTimeUtils;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;

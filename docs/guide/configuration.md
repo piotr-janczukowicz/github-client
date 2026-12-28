@@ -17,13 +17,19 @@ checked against the release. A library built on the client, such as
 [github-rest-client](https://github.com/piotr-janczukowicz/github-rest-client/blob/main/docs/guide/flavors.md), uses the
 flavor and the release to reject a call that the configured product lacks before it is sent.
 
+A configuration is a record of the `ServiceClientSettings` that every service client shares and the settings of the
+GitHub deployment. The shared settings change through `settings(s -> ...)`, which hands over the `ServiceClientSettings`
+builder; the changes of several calls add up. The base URI, transport, retry, mutation interval, conditional cache and
+`allowInsecureHttp` below are shared settings; `flavor`, `ghesVersion`, `uploadsUri` and `rateLimitListener` are set on
+the `GitHubClientConfiguration` builder itself.
+
 | Option | Default | github.com and Enterprise Cloud | Enterprise Server |
 |---|---|---|---|
-| `maxConcurrentRequests` | 1 | Keep 1; more raises the risk of secondary limits | 1 to 100, as the instance can take |
-| `mutationInterval` | 1 s | At least 1 s | Any value from `Duration.ZERO` (no pacing) up |
+| `maxConcurrentRequests`, in `transport(t -> ...)` | 1 | Keep 1; more raises the risk of secondary limits | 1 to 100, as the instance can take |
+| `mutationInterval` | 1 s; zero for Enterprise Server, set or implied by the base URI | At least 1 s | Any value from `Duration.ZERO` (no pacing) up |
 | `retry` (waits, attempts, backoff) | Waits out rate limits, retries transient failures | Tune the waits and attempts; rate-limit handling cannot be switched off | The same |
 | Conditional cache limits | 64 entries, 1 MiB per body, 4 MiB in all | Rarely worth changing | Size to your workload; the cache cannot be switched off |
-| Timeouts, proxy and TLS of the transport | OkHttp defaults of the library | Set what your network needs with `transport(transport -> transport.connectTimeout(...))`; the customiser starts from the client's defaults, so the concurrency stays 1 | The same |
+| Timeouts, proxy and TLS of the transport | OkHttp defaults of the library | Set what your network needs with `settings(s -> s.transport(t -> t.connectTimeout(...)))`; the customiser starts from the client's defaults, so the concurrency stays 1 | The same |
 | `allowInsecureHttp` | `false` | Not needed | `true` for a plain `http` base URI on a host other than loopback |
 | Base URI | `https://api.github.com/` | For `https://api.SUBDOMAIN.ghe.com/`; another base, such as a gateway with a path prefix, is accepted, and needs `uploadsUri` for uploads | Required: `https://HOST/api/v3/` |
 | `flavor` and `ghesVersion` | Unset: nothing is checked, and `client.flavor()` reports the flavor the base URI implies | Set `GHEC` for Enterprise Cloud, which shares the base URI with github.com | Set `GHES` and a release from `GhesVersion.supported()` to have calls checked; unset, nothing is checked |
@@ -39,11 +45,10 @@ GitHubClient server = GitHubClients.create(
         AuthenticationProviders.bearer(token),
         "my-app/1.0",
         GitHubClientConfiguration.builder()
-                .baseUri(URI.create("https://HOST/api/v3/"))
+                .settings(s -> s.baseUri(URI.create("https://HOST/api/v3/"))
+                        .transport(t -> t.maxConcurrentRequests(8)))
                 .flavor(GitHubFlavor.GHES)
                 .ghesVersion(new GhesVersion(3, 22))
-                .transport(transport -> transport.maxConcurrentRequests(8))
-                .mutationInterval(Duration.ZERO)
                 .build());
 ```
 

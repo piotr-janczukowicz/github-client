@@ -1,5 +1,6 @@
 package io.github.piotr_janczukowicz.github.client;
 
+import io.github.piotr_janczukowicz.http.client.ServiceClientSettings;
 import java.time.Duration;
 
 /** The GitHub flavors whose REST descriptions differ: GitHub.com, GitHub Enterprise Cloud and Enterprise Server. */
@@ -27,7 +28,7 @@ public enum GitHubFlavor {
      * limits content creation, so its flavors keep one second; an Enterprise Server instance sets its own limits, so
      * its clients may send mutations without a pause.
      *
-     * @return the floor of {@link GitHubClientConfiguration.Builder#mutationInterval(Duration)}
+     * @return the floor of {@link ServiceClientSettings.Builder#mutationInterval(Duration)}
      */
     public Duration minMutationInterval() {
         return minMutationInterval;

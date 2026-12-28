@@ -55,7 +55,7 @@ class GitHubClientCallObserverTest {
         return DefaultGitHubClient.builder(
                         transport,
                         TestClients.configurationBuilder(BASE)
-                                .callObserver(events::add)
+                                .settings(s -> s.callObserver(events::add))
                                 .build(),
                         TestClients.auth())
                 .userAgent(TestClients.USER_AGENT)

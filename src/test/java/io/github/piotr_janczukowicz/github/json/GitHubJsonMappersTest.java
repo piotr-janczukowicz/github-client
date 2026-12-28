@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
+import io.github.piotr_janczukowicz.github.client.exception.GitHubValidationError;
+import io.github.piotr_janczukowicz.github.client.internal.GitHubErrorBody;
 import io.github.piotr_janczukowicz.testsupport.UnitTest;
 import io.github.piotr_janczukowicz.util.FileUtils;
 import java.lang.reflect.Constructor;
@@ -13,7 +15,6 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.DatabindException;
-import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.databind.json.JsonMapper;
 
 @UnitTest
@@ -28,6 +29,15 @@ class GitHubJsonMappersTest {
                 mapper.readValue(FileUtils.readString(GitHubJsonMappersTest.class, "node-id.json"), User.class);
 
         assertThat(user.nodeId()).isEqualTo("abc");
+    }
+
+    @Test
+    void defaults_shouldReadTheErrorBody_whenTheBodyIsAGitHubError() {
+        final String json = "{\"message\":\"Validation Failed\",\"errors\":[{\"field\":\"title\"}]}";
+
+        final GitHubErrorBody body = GitHubJsonMappers.defaults().readValue(json, GitHubErrorBody.class);
+
+        assertThat(body.errors()).containsExactly(new GitHubValidationError(null, "title", null, null));
     }
 
     @Test
@@ -62,13 +72,12 @@ class GitHubJsonMappersTest {
     }
 
     @Test
-    void defaults_shouldRefuse_whenAPrimitiveComponentIsMissing() {
+    void defaults_shouldReadTheJavaDefault_whenAPrimitiveComponentIsMissing() {
         record Id(long id) {}
 
-        final Throwable thrown =
-                catchThrowable(() -> GitHubJsonMappers.defaults().readValue("{}", Id.class));
+        final Id decoded = GitHubJsonMappers.defaults().readValue("{}", Id.class);
 
-        assertThat(thrown).isInstanceOf(MismatchedInputException.class).hasMessageContaining("'id'");
+        assertThat(decoded.id()).isZero();
     }
 
     @Test

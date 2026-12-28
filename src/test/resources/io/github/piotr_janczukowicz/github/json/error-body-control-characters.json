@@ -1,0 +1,7 @@
+{
+  "message": "Bad\nline",
+  "errors": [
+    "plain\nforged",
+    {"resource": "Is\u001bsue", "field": "title", "code": "in\tvalid", "message": "no\u0085pe"}
+  ]
+}

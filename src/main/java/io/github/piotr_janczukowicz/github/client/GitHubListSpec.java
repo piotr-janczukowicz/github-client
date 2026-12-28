@@ -390,8 +390,8 @@ public final class GitHubListSpec<T> {
      */
     void requireSupported(final GitHubPageRequest request) {
         shape.requireSupported(
-                GitHubPageRequestKind.of(requireNonNull(request, "request")),
-                GitHubListQueries.perPage(request).isPresent());
+                GitHubListQueries.INSTANCE.kindOf(requireNonNull(request, "request")),
+                GitHubListQueries.INSTANCE.pageSize(request).isPresent());
     }
 
     /**
@@ -424,9 +424,8 @@ public final class GitHubListSpec<T> {
                 codec,
                 pagination,
                 call,
-                GitHubPageRequestKind.of(request),
-                GitHubListQueries.perPage(request).isPresent(),
-                GitHubListQueries.queryOf(effective),
+                effective,
+                GitHubListQueries.INSTANCE,
                 shape,
                 next(effective),
                 this::page);
@@ -469,7 +468,7 @@ public final class GitHubListSpec<T> {
                     .next(received, read.body().totalCount())
                     .map(following -> {
                         final Map<String, String> parameters = new LinkedHashMap<>();
-                        GitHubListQueries.addQuery(following, parameters);
+                        GitHubListQueries.INSTANCE.addQuery(following, parameters);
                         return Next.at(read.uriWith(parameters));
                     })
                     .orElseGet(() -> Next.end(START_INDEX_END));
