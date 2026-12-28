@@ -34,14 +34,13 @@ enum GitHubListQueries implements PageRequestBinding<GitHubPageRequest, GitHubPa
 
     @Override
     public OptionalInt pageSize(final GitHubPageRequest request) {
-        final Integer size =
-                switch (request) {
-                    case final GitHubPageNumberRequest numbered -> numbered.pageSize();
-                    case final GitHubSinceRequest since -> since.pageSize();
-                    case final GitHubCursorRequest cursor -> cursor.pageSize();
-                    case final GitHubDeliveryCursorRequest delivery -> delivery.pageSize();
-                    default -> null;
-                };
+        final Integer size = switch (request) {
+            case final GitHubPageNumberRequest numbered -> numbered.pageSize();
+            case final GitHubSinceRequest since -> since.pageSize();
+            case final GitHubCursorRequest cursor -> cursor.pageSize();
+            case final GitHubDeliveryCursorRequest delivery -> delivery.pageSize();
+            default -> null;
+        };
         return size == null ? OptionalInt.empty() : OptionalInt.of(size);
     }
 
